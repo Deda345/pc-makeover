@@ -85,10 +85,10 @@ static class Program {
     public static bool Testing; static List<IModule> all = []; static readonly HashSet<IModule> running = [];
     [DllImport("kernel32.dll")] static extern bool SetProcessShutdownParameters(uint level, uint flags);
     [STAThread] static int Main(string[] a) {
-        if (a.Length > 1 && a[0] == "--guard") return Guard(int.Parse(a[1]));
+        if (a.Length > 1 && a[0] == "--guard") return Guard(int.Parse(a[1])); if (a.Contains("--repair")) return Repair();
         all = [.. typeof(Program).Assembly.GetTypes().Where(t => !t.IsAbstract && typeof(IModule).IsAssignableFrom(t)).Select(t => (IModule)Activator.CreateInstance(t)).OrderBy(m => m.Name)];
         if (a.Length > 0 && a[0] is "--check" or "--shot" or "--look") { Testing = true; return Try(a); }
-        using var one = new Mutex(true, "GlassDesk.One", out bool first); using var quit = new EventWaitHandle(false, EventResetMode.AutoReset, "GlassDesk.Quit");
+        using var one = new Mutex(false, "GlassDesk.One"); bool first; try { first = one.WaitOne(a.Contains("--quit") ? 0 : 3000); } catch (AbandonedMutexException) { first = true; } using var quit = new EventWaitHandle(false, EventResetMode.AutoReset, "GlassDesk.Quit");
         if (a.Contains("--quit")) { if (!first) quit.Set(); return 0; } if (!first) return 0;
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown }; app.DispatcherUnhandledException += (_, e) => { Log.Error(e.Exception); e.Handled = true; }; AppDomain.CurrentDomain.UnhandledException += (_, e) => { Log.Note("CRASH " + e.ExceptionObject); Stop(); };
         Settings.Load(); System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Environment.ProcessPath, "--guard " + Environment.ProcessId) { UseShellExecute = false, CreateNoWindow = true });
@@ -99,8 +99,13 @@ static class Program {
         app.SessionEnding += (_, _) => Stop(); return app.Run();
     }
     static void Stop() { foreach (var m in running) try { m.Stop(); } catch (Exception e) { Log.Error(e); } running.Clear(); }
-    /// A second tiny copy that only waits: if the desk dies in any way, the Windows taskbar is shown again.
-    static int Guard(int pid) { try { System.Diagnostics.Process.GetProcessById(pid).WaitForExit(); } catch (ArgumentException) { } Win.ShowTaskbar(true); return 0; }
+    /// A second tiny copy that only waits: if the desk dies in any way, Windows gets its taskbar and its popups back.
+    static int Guard(int pid) { try { System.Diagnostics.Process.GetProcessById(pid).WaitForExit(); } catch (ArgumentException) { } return Repair(); }
+    /// Puts back what a desk that died could not. Does nothing while a desk is running. Every piece that changes something of Windows can be stopped without having been started.
+    static int Repair() {
+        using var one = new Mutex(false, "GlassDesk.One"); bool mine; try { mine = one.WaitOne(1000); } catch (AbandonedMutexException) { mine = true; } if (!mine) return 1;
+        try { Win.ShowTaskbar(true); Settings.Load(); foreach (var t in typeof(Program).Assembly.GetTypes().Where(t => t.Name == "Toasts")) ((IModule)Activator.CreateInstance(t)).Stop(); } catch (Exception e) { Log.Error(e); return 2; } finally { one.ReleaseMutex(); } return 0;
+    }
     static int Try(string[] a) {
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown }; SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext()); int r = 0;
         if (a[0] == "--look") { Glass.Look(a[1]); return 0; }
