@@ -18,7 +18,7 @@ class Launcher : Window {
 
     public readonly Grid Root = new() { ClipToBounds = true };
     readonly Image back = new() { Stretch = Stretch.UniformToFill };
-    readonly Viewbox backBox; readonly Grid stage = new(), veil = new();
+    Border finder; readonly Viewbox backBox; readonly Grid stage = new(), veil = new();
     readonly TextBlock clock = new() { FontFamily = Big, FontSize = 46, FontWeight = FontWeights.SemiBold, Foreground = White }, date = new() { FontSize = 16, Foreground = Soft, Margin = new Thickness(2, -4, 0, 0) };
     readonly TextBox box = new() { Background = Clear, BorderThickness = new Thickness(0), Foreground = White, CaretBrush = White, FontSize = 18, VerticalContentAlignment = VerticalAlignment.Center, FocusVisualStyle = null };
     readonly TextBlock hint = new() { Text = "Search apps, games and files", Foreground = Soft, FontSize = 18, VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false, Margin = new Thickness(3, 0, 0, 0) };
@@ -37,6 +37,7 @@ class Launcher : Window {
         stage.Margin = new Thickness(110, 64, 110, 40); stage.Background = Clear;
         foreach (var h in new[] { GridLength.Auto, GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto }) stage.RowDefinitions.Add(new RowDefinition { Height = h });
         Put(TopRow(), 0); Put(tabs, 1); tabs.Margin = new Thickness(0, 34, 0, 22); Put(page, 2); Put(note, 3);
+        Root.SizeChanged += (_, e) => { double w = e.NewSize.Width, side = w < 1500 ? 44 : 110; stage.Margin = new Thickness(side, e.NewSize.Height < 900 ? 32 : 64, side, e.NewSize.Height < 900 ? 20 : 40); finder.Width = Math.Clamp(w - 2 * side - 2 * 295, 220, 620); };     // smaller screens and laptops with 150% size
         box.TextChanged += (_, _) => { hint.Visibility = box.Text == "" ? Visibility.Visible : Visibility.Collapsed; note.Text = ""; Draw(); };
         wait.Tick += (_, _) => { wait.Stop(); FindFiles(); };
         tick.Tick += (_, _) => Time(); PreviewKeyDown += Keys; Deactivated += (_, _) => { if (!menuOpen) Shut(); };
@@ -108,7 +109,7 @@ class Launcher : Window {
         var g = new Grid(); for (int i = 0; i < 3; i++) g.ColumnDefinitions.Add(new ColumnDefinition { Width = i == 1 ? GridLength.Auto : new GridLength(1, GridUnitType.Star) });
         g.Children.Add(new StackPanel { Children = { clock, date } });
         var inner = new DockPanel { Margin = new Thickness(20, 0, 20, 0) }; var ic = Glyph("\uE721", 18); ic.Margin = new Thickness(0, 0, 12, 0); inner.Children.Add(ic); inner.Children.Add(new Grid { Children = { hint, box } });
-        var s = new Border { Width = 620, Height = 58, CornerRadius = new CornerRadius(29), Background = Glass, BorderBrush = Line, BorderThickness = new Thickness(1), Child = inner, VerticalAlignment = VerticalAlignment.Top }; Grid.SetColumn(s, 1); g.Children.Add(s);
+        var s = finder = new Border { Width = 620, Height = 58, CornerRadius = new CornerRadius(29), Background = Glass, BorderBrush = Line, BorderThickness = new Thickness(1), Child = inner, VerticalAlignment = VerticalAlignment.Top }; Grid.SetColumn(s, 1); g.Children.Add(s);
         var p = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 6, 0, 0) }; Grid.SetColumn(p, 2); g.Children.Add(p);
         p.Children.Add(Round("\uE713", "Settings", () => { Run("explorer.exe", "ms-settings:"); }));
         p.Children.Add(Round("\uE80A", "Normal Windows Start menu", () => Native.SendInput(4, [K(0x11, 0), K(0x1B, 0), K(0x1B, 2), K(0x11, 2)], 40)));
@@ -144,9 +145,9 @@ class Launcher : Window {
         }
         var s = new StackPanel(); page.ScrollToTop();
         if (box.Text.Trim() != "") { Results(s, Library.Find(box.Text), "Apps and games"); wait.Start(); }
-        else if (view == "Games") { s.Children.Add(Tiles(Library.SortedGames())); s.Children.Add(Head("Launchers")); s.Children.Add(AppGrid(Library.Launchers)); }
+        else if (view == "Games") { s.Children.Add(Tiles(Library.SortedGames())); if (Library.Launchers.Count > 0) { s.Children.Add(Head("Launchers")); s.Children.Add(AppGrid(Library.Launchers)); } if (Library.Games.Count + Library.Launchers.Count == 0) s.Children.Add(new TextBlock { Text = "No games found yet. Games from Steam and Epic show up here by themselves.\nFor others, make a folder called Games on your desktop and put their shortcuts in it.", TextAlignment = TextAlignment.Center, Foreground = Soft, FontSize = 17, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 60, 0, 0) }); }
         else if (view == "Apps") s.Children.Add(AppGrid(Library.Apps));
-        else { s.Children.Add(Head("Games")); s.Children.Add(Tiles([.. Library.SortedGames().Take(10)])); s.Children.Add(Head("Apps")); s.Children.Add(AppGrid(Library.Pinned())); }
+        else { if (Library.SortedGames().Count > 0) { s.Children.Add(Head("Games")); s.Children.Add(Tiles([.. Library.SortedGames().Take(10)])); } s.Children.Add(Head("Apps")); s.Children.Add(AppGrid(Library.Pinned())); }
         page.Content = s;
     }
     static TextBlock Head(string t) => new() { Text = t, FontFamily = Big, FontSize = 21, FontWeight = FontWeights.SemiBold, Foreground = White, Margin = new Thickness(10, 14, 0, 12) };
@@ -163,7 +164,7 @@ class Launcher : Window {
             var face = new Grid(); var pic = i.Cover == null ? null : Cover(i.Cover); var card = new Border { Width = 146, Height = 206, CornerRadius = new CornerRadius(14), Background = Glass, Child = face, BorderBrush = Line, BorderThickness = new Thickness(1) };
             if (pic != null && pic.PixelHeight > pic.PixelWidth) card.Background = new ImageBrush(pic) { Stretch = Stretch.UniformToFill };
             else if (pic != null) { card.Background = new ImageBrush(pic) { Stretch = Stretch.UniformToFill }; face.Children.Add(new Border { Background = B("#A0101A28"), CornerRadius = new CornerRadius(13) }); face.Children.Add(new Image { Source = pic, VerticalAlignment = VerticalAlignment.Center }); }
-            else { var im = new Image { Width = 72, Height = 72 }; RenderOptions.SetBitmapScalingMode(im, BitmapScalingMode.HighQuality); face.Children.Add(im); Library.Icon(i, x => im.Source = x); }
+            else { var im = new Image { Width = 72, Height = 72 }; RenderOptions.SetBitmapScalingMode(im, BitmapScalingMode.HighQuality); face.Children.Add(im); if (i.Icon == "") face.Children.Add(Glyph("\uE7FC", 54)); else Library.Icon(i, x => im.Source = x); }
             RenderOptions.SetBitmapScalingMode(card, BitmapScalingMode.HighQuality);
             var t = Label(i.Name, 146); var b = Plain(new StackPanel { Children = { card, t } }, 18, Clear); b.Padding = new Thickness(8); b.Margin = new Thickness(2); b.ToolTip = i.Name; b.Click += (_, _) => Go(i); Menu(b, i); w.Children.Add(b);
         }
@@ -182,7 +183,7 @@ class Launcher : Window {
     void Menu(Button b, Item i) {
         b.ContextMenuOpening += (_, e) => { e.Handled = true; var m = new ContextMenu { PlacementTarget = b }; void Add(string t, Action a) { var x = new MenuItem { Header = t }; x.Click += (_, _) => { a(); Library.Save(); Draw(); }; m.Items.Add(x); }
             if (i.Kind == "app") { if (Library.P.PinnedApps.Contains(i.Name)) Add("Remove from Home", () => Library.P.PinnedApps.Remove(i.Name)); else Add("Add to Home", () => Library.P.PinnedApps.Add(i.Name)); }
-            else { if (i.Kind == "game") { Add("Move to the front", () => Library.P.Opened[i.Key] = Library.P.Opened.Values.DefaultIfEmpty(0).Max() + 1); Add("Hide from this menu", () => Library.P.Hidden.Add(i.Key)); } Add("Show in folder", () => Run("explorer.exe", "/select,\"" + i.Path + "\"")); }
+            else { if (i.Kind == "game") { Add("Move to the front", () => Library.P.Opened[i.Key] = Library.P.Opened.Values.DefaultIfEmpty(0).Max() + 1); Add("Hide from this menu", () => Library.P.Hidden.Add(i.Key)); } if (!i.Path.Contains("://")) Add("Show in folder", () => Run("explorer.exe", "/select,\"" + i.Path + "\"")); }
             menuOpen = true; m.Closed += (_, _) => { menuOpen = false; if (!IsActive) Shut(); }; m.IsOpen = true; };
         b.ContextMenu = new ContextMenu();
     }
@@ -192,7 +193,7 @@ class Launcher : Window {
         if (items.Count == 0) return; var h = Head(head); h.Width = 760; h.Margin = new Thickness(0, 14, 0, 8); s.Children.Add(h);
         foreach (var i in items) {
             var im = new Image { Width = 34, Height = 34, Margin = new Thickness(0, 0, 16, 0) }; RenderOptions.SetBitmapScalingMode(im, BitmapScalingMode.HighQuality); Library.Icon(i, x => im.Source = x);
-            var kind = i.Kind == "file" ? System.IO.Path.GetDirectoryName(i.Path).Replace(@"C:\Users\dex\", "") : i.Kind == "game" ? "Game" : i.Kind == "launcher" ? "Launcher" : "App"; var d = new DockPanel(); DockPanel.SetDock(im, Dock.Left); d.Children.Add(im);
+            var kind = i.Kind == "file" ? System.IO.Path.GetDirectoryName(i.Path).Replace(Library.User + "\\", "") : i.Kind == "game" ? "Game" : i.Kind == "launcher" ? "Launcher" : "App"; var d = new DockPanel(); DockPanel.SetDock(im, Dock.Left); d.Children.Add(im);
             var k = new TextBlock { Text = kind, Foreground = Soft, FontSize = 13, MaxWidth = 300, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(16, 0, 0, 0) }; DockPanel.SetDock(k, Dock.Right); d.Children.Add(k);
             d.Children.Add(new TextBlock { Text = i.Name, FontSize = 16, Foreground = White, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center });
             var r = new Border { Width = 760, Height = 54, CornerRadius = new CornerRadius(14), Padding = new Thickness(14, 0, 16, 0), Child = d, Background = Clear, Cursor = Cursors.Hand, Margin = new Thickness(0, 1, 0, 1) }; int n = results.Count;

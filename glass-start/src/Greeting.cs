@@ -1,12 +1,14 @@
 using System.Runtime.InteropServices;
 namespace GlassStart;
 
-/// Who is being welcomed. Dex gets the words from the settings, anybody else (--hello) gets their own name on screen while the voice only says "Welcome".
+/// Who is being welcomed: "Welcome," and the name of the Windows account, unless the settings have other words. The voice only says "Welcome".
+/// OwnVoice in the settings plays intro.wav and bye.wav instead, for a recording with a name in it. --hello: other people on a PC where one person has the whole program.
 static class Greeting {
     static readonly string[] args = Environment.GetCommandLineArgs();
     public static bool Guest => args.Contains("--hello");
-    public static string Text => Guest ? "Welcome,|" + Name() : Library.P.WelcomeText;
-    public static string Bye => "Goodbye,|" + (Guest ? Name() : Library.P.WelcomeText.Split('|')[^1]);
+    public static string Text => Guest || string.IsNullOrWhiteSpace(Library.P.WelcomeText) ? "Welcome,|" + Name() : Library.P.WelcomeText;
+    public static string Bye => "Goodbye,|" + Text.Split('|')[^1];
+    public static string Sound(string name) => System.IO.Path.Combine(Library.Home, !Guest && Library.P.OwnVoice ? name + ".wav" : name + "-other.wav");
     /// The full name of the account, or else the account name with a capital. --as Name is for test pictures.
     public static string Name() {
         int i = Array.IndexOf(args, "--as"); if (i > 0 && i + 1 < args.Length) return Clean(args[i + 1], "");

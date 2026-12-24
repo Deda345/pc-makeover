@@ -6,7 +6,7 @@ try {
   if($Off){ Unregister-ScheduledTask -TaskName $n -Confirm:$false -EA SilentlyContinue; if(Test-Path $to){ Remove-Item $to -Recurse -Force }; 'OFF' | Out-File $log -Encoding utf8; exit }
   New-Item -ItemType Directory "$to\fonts" -Force | Out-Null
   Copy-Item "$d\build\*" $to -Recurse -Force; Copy-Item "$d\fonts\*" "$to\fonts" -Force; Copy-Item "$d\intro-other.wav","$d\bye-other.wav" $to -Force
-  $a=New-ScheduledTaskAction -Execute "$to\GlassStart.exe" -Argument '--hello' -WorkingDirectory $to
+  $a=New-ScheduledTaskAction -Execute "$to\GlassStart.exe" -Argument '--hello --skip dex' -WorkingDirectory $to
   $p=New-ScheduledTaskPrincipal -GroupId 'S-1-5-32-545' -RunLevel Limited     # whoever signs in, without extra rights
   $s=New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -Priority 4 -MultipleInstances Parallel
   Register-ScheduledTask -TaskName $n -Action $a -Trigger (New-ScheduledTaskTrigger -AtLogOn) -Principal $p -Settings $s -Force | Out-Null

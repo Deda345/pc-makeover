@@ -12,7 +12,7 @@ namespace GlassStart;
 
 /// Puts the black screens up while the PC is locked and plays the animation when it is unlocked.
 class Welcome {
-    readonly string text; List<Curtain> screens = []; Stage stage; int L, T, W, H, moved; readonly Stopwatch time = new(); readonly System.Media.SoundPlayer sound = new(System.IO.Path.Combine(Library.Home, Greeting.Guest ? "intro-other.wav" : "intro.wav")); readonly DispatcherTimer guard = new() { Interval = TimeSpan.FromMilliseconds(700) }; bool playing; int seen;
+    readonly string text; List<Curtain> screens = []; Stage stage; int L, T, W, H, moved; readonly Stopwatch time = new(); readonly System.Media.SoundPlayer sound = new(Greeting.Sound("intro")); readonly DispatcherTimer guard = new() { Interval = TimeSpan.FromMilliseconds(700) }; bool playing; int seen;
     readonly List<double> gaps = []; double lastFrame; bool mark; int frame;
     public bool Sound = true; public bool Busy => stage != null;
     public Welcome(string text) {

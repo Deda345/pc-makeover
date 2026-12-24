@@ -46,7 +46,7 @@ partial class Curtain {
 
 /// Plays the goodbye before the PC turns off or restarts, then keeps the screens black until Windows is done.
 class Goodbye {
-    readonly System.Media.SoundPlayer sound = new(System.IO.Path.Combine(Library.Home, Greeting.Guest ? "bye-other.wav" : "bye.wav")); readonly Func<bool> busy;
+    readonly System.Media.SoundPlayer sound = new(Greeting.Sound("bye")); readonly Func<bool> busy;
     Stage stage; List<Curtain> screens = []; readonly Stopwatch time = new(); DispatcherTimer after; bool played, elsewhere; int L, T, W, H;
     public bool Sound = true; public int Edge; public static double Fps; public bool Black => stage != null;
     public Goodbye(Func<bool> introBusy) {

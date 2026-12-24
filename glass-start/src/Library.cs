@@ -8,17 +8,18 @@ namespace GlassStart;
 
 public class Item {
     public string Name, Path, Kind;               // Kind: game, launcher, app, file
-    public string Cover;
-    public string IconPath => Kind == "app" ? @"shell:AppsFolder\" + Path : Path;
-    public string Key => Kind == "app" ? "app:" + Path : Kind + ":" + System.IO.Path.GetFileName(Path);
+    public string Cover, Icon;                    // Icon: where the picture comes from if not from Path, "" if there is none
+    public string IconPath => Icon != null ? Icon : Kind == "app" ? @"shell:AppsFolder\" + Path : Path;
+    public string Key => Kind == "app" ? "app:" + Path : Kind + ":" + (Path.Contains("://") ? Path : System.IO.Path.GetFileName(Path));
 }
 
 public class Prefs {
-    public string WelcomeText { get; set; } = "Welcome,|Dexter";
+    public string WelcomeText { get; set; } = "";      // empty: Welcome, and the name of the Windows account. Or your own: "Welcome,|Boss"
+    public bool OwnVoice { get; set; }                        // true: play intro.wav and bye.wav, false: the ones without a name
     public bool WelcomeOn { get; set; } = true;
     public bool WelcomeSound { get; set; } = true;
     public bool GoodbyeOn { get; set; } = true;
-    public List<string> PinnedApps { get; set; } = ["Google Chrome", "Claude", "Discord", "WhatsApp", "Telegram", "Spotify", "Prism Launcher", "Steam", "Epic Games Launcher", "Roblox Studio", "Visual Studio Code", "Photo Picker", "OBS Studio", "DaVinci Resolve", "Blender 4.3", "Settings"];
+    public List<string> PinnedApps { get; set; } = ["Google Chrome", "Claude", "Discord", "WhatsApp", "Telegram", "Spotify", "Prism Launcher", "Steam", "Epic Games Launcher", "Roblox Studio", "Visual Studio Code", "Photo Picker", "OBS Studio", "DaVinci Resolve", "Blender 4.3", "Settings", "Microsoft Edge", "File Explorer", "Microsoft Store", "Photos", "Calculator", "Notepad"];
     public List<string> FirstGames { get; set; } = [];
     public List<string> Hidden { get; set; } = [];
     public Dictionary<string, string> NiceNames { get; set; } = [];     // file name of a shortcut => name to show
@@ -26,17 +27,31 @@ public class Prefs {
 }
 
 static class Library {
-    public static readonly string Home = Environment.GetEnvironmentVariable("GLASSSTART_HOME") ?? (Greeting.Guest ? AppContext.BaseDirectory.TrimEnd('\\') : null) ?? @"C:\Users\dex\glass-start";
-    static readonly string PrefFile = System.IO.Path.Combine(Home, "settings.json");
+    static readonly string Base = AppContext.BaseDirectory.TrimEnd('\\');
+    /// The folder with the fonts and sounds: next to the program when installed, one up when it runs from its build folder.
+    public static readonly string Home = Directory.Exists(System.IO.Path.Combine(Base, "fonts")) ? Base : System.IO.Path.GetDirectoryName(Base);
+    /// Settings and log. An installed copy (it has unins000.exe next to it) keeps them apart, so that an update cannot touch them.
+    public static readonly string Data = Directory.CreateDirectory(File.Exists(System.IO.Path.Combine(Home, "unins000.exe")) ? System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Glass Start") : Home).FullName;
+    public static readonly string User = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+    static readonly string PrefFile = System.IO.Path.Combine(Data, "settings.json");
     public static Prefs P = new();
     public static List<Item> Games = [], Launchers = [], Apps = [];
     static readonly HashSet<string> LauncherNames = ["Battle.net", "CurseForge", "EA", "Epic Games Launcher", "FTB Electron App", "Game Center", "Modrinth App", "Nitrox Launcher", "Paradox Launcher v2", "Riot Client", "TLauncher", "Ubisoft Connect", "Lunar Client", "SteamVR"];
 
+    /// --fresh: for test pictures of what a new person sees. No settings read or written, no Games folder.
+    static readonly bool Fresh = Environment.GetCommandLineArgs().Contains("--fresh");
+    /// --set WelcomeOn=false GoodbyeOn=true: the choices made in the setup.
+    public static int Set(IEnumerable<string> pairs) {
+        LoadPrefs(); foreach (var p in pairs.Select(x => x.Split('=')).Where(x => x.Length == 2)) if (bool.TryParse(p[1], out var on) && typeof(Prefs).GetProperty(p[0]) is { } f && f.PropertyType == typeof(bool)) f.SetValue(P, on);
+        Save(); return 0;
+    }
     public static void LoadPrefs() {
+        if (Fresh) return;
         try { if (File.Exists(PrefFile)) P = JsonSerializer.Deserialize<Prefs>(File.ReadAllText(PrefFile)) ?? new(); else Save(); }
         catch (JsonException) { File.Copy(PrefFile, PrefFile + ".broken", true); P = new(); }
     }
     public static void Save() {
+        if (Fresh) return;
         try { File.WriteAllText(PrefFile + ".tmp", JsonSerializer.Serialize(P, new JsonSerializerOptions { WriteIndented = true })); File.Move(PrefFile + ".tmp", PrefFile, true); } catch (IOException) { }
     }
     static string Title(string file) => P.NiceNames.TryGetValue(file, out var n) ? n : file.Replace(" - Shortcut", "").Replace("®", "").Replace("™", "").Replace(" - ", ": ");
@@ -44,7 +59,8 @@ static class Library {
     public static void Load() {
         var games = new List<Item>(); var launchers = new List<Item>(); var apps = new List<Item>();
         dynamic wsh = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
-        var dir = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "Games");
+        var dir = Fresh ? "" : System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "Games");
+        if (!Directory.Exists(dir)) Stores.Find(games, launchers);
         foreach (var f in Directory.Exists(dir) ? Directory.GetFiles(dir) : []) {
             var stem = System.IO.Path.GetFileNameWithoutExtension(f); var ext = System.IO.Path.GetExtension(f).ToLowerInvariant();
             if (ext is not (".lnk" or ".url" or ".bat")) continue;
@@ -52,7 +68,7 @@ static class Library {
                 string t = wsh.CreateShortcut(f).TargetPath;
                 if (t != "" && Directory.Exists(System.IO.Path.GetPathRoot(t)) && !File.Exists(t)) continue;      // the game is gone
             } catch { }
-            var c = System.IO.Path.Combine(Home, "covers", stem + ".jpg");
+            var c = System.IO.Path.Combine(Data, "covers", stem + ".jpg");
             var it = new Item { Name = Title(stem), Path = f, Kind = LauncherNames.Contains(stem) ? "launcher" : "game", Cover = File.Exists(c) ? c : null };
             (it.Kind == "game" ? games : launchers).Add(it);
         }
@@ -86,7 +102,7 @@ static class Library {
     public static List<Item> Files(string text) {
         var q = new string([.. text.Where(c => char.IsLetterOrDigit(c) || c is ' ' or '_' or '-' or '.')]).Trim(); var r = new List<Item>(); if (q.Length < 2) return r;
         try {
-            var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile).Replace('\\', '/').Replace("'", "''");
+            var home = User.Replace('\\', '/').Replace("'", "''");
             using var c = new OleDbConnection("Provider=Search.CollatorDSO;Extended Properties='Application=Windows'"); c.Open();
             using var cmd = new OleDbCommand($"SELECT TOP 30 System.ItemNameDisplay, System.ItemPathDisplay FROM SystemIndex WHERE SCOPE='file:{home}' AND CONTAINS(System.FileName,'\"{q}*\"') ORDER BY System.DateModified DESC", c) { CommandTimeout = 3 };
             using var d = cmd.ExecuteReader();
@@ -97,7 +113,7 @@ static class Library {
     public static string Open(Item i) {
         try {
             if (i.Kind == "app") Process.Start(new ProcessStartInfo("explorer.exe", "\"shell:AppsFolder\\" + i.Path + "\"") { UseShellExecute = false });
-            else Process.Start(new ProcessStartInfo(i.Path) { UseShellExecute = true, WorkingDirectory = System.IO.Path.GetDirectoryName(i.Path) });
+            else Process.Start(new ProcessStartInfo(i.Path) { UseShellExecute = true, WorkingDirectory = i.Path.Contains("://") ? "" : System.IO.Path.GetDirectoryName(i.Path) });
             if (i.Kind != "file") { P.Opened[i.Key] = Uses(i) + 1; Save(); }
             return null;
         } catch (Exception e) { return e.Message; }
@@ -108,6 +124,7 @@ static class Library {
     static Library() { var t = new Thread(() => { foreach (var a in work.GetConsumingEnumerable()) try { a(); } catch { } }) { IsBackground = true, Priority = ThreadPriority.BelowNormal }; t.SetApartmentState(ApartmentState.STA); t.Start(); }
     public static void Background(Action a) => work.Add(a);
     public static void Icon(Item i, Action<BitmapSource> done) {
+        if (i.IconPath == "") return;
         if (icons.TryGetValue(i.IconPath, out var b)) { done(b); return; }
         Background(() => { var x = Native.Icon(i.IconPath, 96); if (x == null) return; icons[i.IconPath] = x; System.Windows.Application.Current.Dispatcher.BeginInvoke(() => done(x)); });
     }

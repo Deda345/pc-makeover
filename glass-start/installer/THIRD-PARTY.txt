@@ -1,0 +1,7 @@
+Glass Start contains work by others, used under these licenses:
+
+Cinzel font: SIL Open Font License 1.1, see fonts\Cinzel-OFL.txt
+.NET runtime and System.Data.OleDb, Copyright (c) .NET Foundation and Contributors: MIT
+Vortice.Windows and SharpGen, Copyright (c) Amer Koleci and Contributors: MIT
+
+The voice and some sound effects were made with ElevenLabs and are not covered by the MIT license.

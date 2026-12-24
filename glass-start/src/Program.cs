@@ -14,9 +14,10 @@ static class Program {
         if (a.Contains("--pace")) return Pace(a.Contains("--old"));
         if (a.Length > 0 && a[0] == "--menu") return MenuCheck(a);
         if (a.Contains("--byecheck")) return ByeCheck();
+        if (a.Length > 0 && a[0] == "--set") return Library.Set(a[1..]);
         if (Greeting.Guest) return Hello();
         using var one = new Mutex(true, "GlassStart.One", out bool first);
-        using var show = new EventWaitHandle(false, EventResetMode.AutoReset, "GlassStart.Show"); using var quit = new EventWaitHandle(false, EventResetMode.AutoReset, "GlassStart.Quit");
+        using var show = new EventWaitHandle(false, EventResetMode.AutoReset, "GlassStart.Show"); using var quit = new EventWaitHandle(false, EventResetMode.AutoReset, "GlassStart.Quit." + Convert.ToHexString(System.Security.Cryptography.MD5.HashData(System.Text.Encoding.UTF8.GetBytes(Library.Home.ToLowerInvariant()))));
         if (!first) { (a.Contains("--quit") ? quit : show).Set(); return 0; }
         if (a.Contains("--quit")) return 0;
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
@@ -30,13 +31,13 @@ static class Program {
         new Thread(() => { while (true) if (WaitHandle.WaitAny([show, quit]) == 0) app.Dispatcher.BeginInvoke(w.Toggle); else { app.Dispatcher.BeginInvoke(app.Shutdown); return; } }) { IsBackground = true }.Start();
         return app.Run();
     }
-    static readonly string LogFile = Greeting.Guest ? Path.Combine(Path.GetTempPath(), "glass-start.log") : Path.Combine(Library.Home, "glass-start.log");
+    static readonly string LogFile = Greeting.Guest ? Path.Combine(Path.GetTempPath(), "glass-start.log") : Path.Combine(Library.Data, "glass-start.log");
     public static void Log(Exception e) { try { File.AppendAllText(LogFile, $"{DateTime.Now:s} {e}\n"); } catch { } }
     public static void Note(string s) { try { File.AppendAllText(LogFile, $"{DateTime.Now:s} {s}\n"); } catch { } }
 
-    /// For the other people on this PC: only the intro, no menu and no Windows key. Dex has his own copy, and the Codex helper accounts are not people.
+    /// For the other people on this PC: only the intro, no menu and no Windows key. --skip name: that person has the whole program. Helper accounts of programs are not people.
     static int Hello() {
-        var me = Environment.UserName; if (me.Equals("dex", StringComparison.OrdinalIgnoreCase) || me.StartsWith("CodexSandbox", StringComparison.OrdinalIgnoreCase)) return 0;
+        var me = Environment.UserName; var args = Environment.GetCommandLineArgs(); int skip = Array.IndexOf(args, "--skip"); if ((skip > 0 && skip + 1 < args.Length && me.Equals(args[skip + 1], StringComparison.OrdinalIgnoreCase)) || me.StartsWith("CodexSandbox", StringComparison.OrdinalIgnoreCase)) return 0;
         using var one = new Mutex(true, "GlassStart.Hello", out bool first); if (!first) return 0;
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown }; app.DispatcherUnhandledException += (_, e) => { Log(e.Exception); e.Handled = true; };
         var hi = new Welcome(Greeting.Text); hi.SignIn(); _ = new Goodbye(() => hi.Busy); return app.Run();
@@ -54,14 +55,14 @@ static class Program {
             SendMessageW(ears[0], 0x16, 0, 0); Thread.Sleep(500); T("cancelled: desktop back, program still running", On(() => !b.Black));
             s.Restart(); SendMessageW(ears[0], 0x11, 0, 0); T($"works a second time ({s.ElapsedMilliseconds} ms)", s.ElapsedMilliseconds is > 3900 and < 4900 && On(() => b.Black));
             app.Dispatcher.Invoke(b.Clear); app.Dispatcher.Invoke(() => b.Then("/a")); Thread.Sleep(2500); bool mid = On(() => b.Black); Thread.Sleep(3500); T("menu button: goodbye first, desktop back if Windows refuses", mid && On(() => !b.Black));     // /a only cancels a planned shutdown
-        } catch (Exception e) { o.Add("FAIL " + e); } File.WriteAllLines(Path.Combine(Library.Home, "bye-result.txt"), o); app.Dispatcher.BeginInvoke(() => { b.Clear(); app.Shutdown(); }); }) { IsBackground = true }.Start();
+        } catch (Exception e) { o.Add("FAIL " + e); } File.WriteAllLines(Path.Combine(Library.Data, "bye-result.txt"), o); app.Dispatcher.BeginInvoke(() => { b.Clear(); app.Shutdown(); }); }) { IsBackground = true }.Start();
         return app.Run();
     }
 
     /// Plays the animation far outside the screens and writes down how smooth it was.
     static int Smooth() {
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown }; var w = new Welcome(Greeting.Text) { Sound = false }; w.OffScreen(); var times = new List<double>(); var s = System.Diagnostics.Stopwatch.StartNew(); double last = -1;
-        CompositionTarget.Rendering += (_, e) => { var t = s.Elapsed.TotalMilliseconds; if (last >= 0) times.Add(t - last); last = t; if (!w.Busy) { times.Sort(); File.WriteAllText(Path.Combine(Library.Home, "smooth.txt"), $"frames {times.Count} in {t:0} ms, middle {times[times.Count / 2]:0.0} ms, 95% under {times[(int)(times.Count * .95)]:0.0} ms, worst {times[^1]:0.0} ms, closed by itself: yes"); app.Shutdown(); } };
+        CompositionTarget.Rendering += (_, e) => { var t = s.Elapsed.TotalMilliseconds; if (last >= 0) times.Add(t - last); last = t; if (!w.Busy) { times.Sort(); File.WriteAllText(Path.Combine(Library.Data, "smooth.txt"), $"frames {times.Count} in {t:0} ms, middle {times[times.Count / 2]:0.0} ms, 95% under {times[(int)(times.Count * .95)]:0.0} ms, worst {times[^1]:0.0} ms, closed by itself: yes"); app.Shutdown(); } };
         w.Play(); app.Run(); return 0;
     }
 
@@ -82,11 +83,13 @@ static class Program {
     /// Draws moments of the welcome animation over a picture: --frames out.png backdrop.jpg
     static int Frames(string[] a) {
         var app = new Application(); bool bye = a.Contains("--bye"); double[] ts = bye ? [.1, .3, .45, .6, .8, 1.0, 1.3, 1.6, 1.95, 2.15, 2.32, 2.8, 3.55, 3.75, 3.92] : a.Contains("--words") ? [1.2, 2.3, 3.4] : [3.4, 4.4, 4.95, 5.2, 5.45, 5.7, 5.95, 6.2, 6.5, 6.88, 7.35, 7.98, 8.2, 8.4, 8.6]; var g = new System.Windows.Controls.Primitives.UniformGrid { Columns = 3 };
-        var both = new[] { new Native.RECT { L = 0, T = 0, R = 1920, B = 1080 }, new Native.RECT { L = 1920, T = -3, R = 3840, B = 1077 } }; var way = new Flight(both); var stage = new Stage(); var both2 = both.Select(m => new Curtain(1920, 1080, bye ? Greeting.Bye : Greeting.Text, way, m)).ToList(); var bg = new BitmapImage(new Uri(a[2]));
+        var both = new[] { new Native.RECT { L = 0, T = 0, R = 1920, B = 1080 }, new Native.RECT { L = 1920, T = -3, R = 3840, B = 1077 } };
+        int sc = Array.IndexOf(a, "--screens"); if (sc > 0) { int x = 0; both = [.. a[sc + 1].Split('+').Select(v => { var p = v.Split('x'); var r = new Native.RECT { L = x, T = 0, R = x + int.Parse(p[0]), B = int.Parse(p[1]) }; x = r.R; return r; })]; }     // --screens 1366x768 or 1080x1920+2560x1440
+        int allT = both.Min(m => m.T), allW = both.Max(m => m.R), allH = both.Max(m => m.B) - allT; var way = new Flight(both); var stage = new Stage(); var both2 = both.Select(m => new Curtain(1920, 1920.0 * (m.B - m.T) / (m.R - m.L), bye ? Greeting.Bye : Greeting.Text, way, m)).ToList(); var bg = new BitmapImage(new Uri(a[2]));
         foreach (var t in ts) {
             var pair = new System.Windows.Controls.StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal, Margin = new Thickness(3) };
-            var pic = stage.Picture(3840, 1083, p => { foreach (var c in both2) { c.At(t); if (bye) c.DrawBye(p, 0, -3); else c.Draw(p, 0, -3); } });
-            pair.Children.Add(new System.Windows.Controls.Grid { Width = 801, Height = 226, Children = { new System.Windows.Controls.Primitives.UniformGrid { Columns = 2, Children = { new System.Windows.Controls.Image { Source = bg, Stretch = Stretch.UniformToFill }, new System.Windows.Controls.Image { Source = bg, Stretch = Stretch.UniformToFill } } }, new System.Windows.Controls.Image { Source = pic, Stretch = Stretch.Fill } } });
+            var pic = stage.Picture(allW, allH, p => { foreach (var c in both2) { c.At(t); if (bye) c.DrawBye(p, 0, allT); else c.Draw(p, 0, allT); } });
+            pair.Children.Add(new System.Windows.Controls.Grid { Width = 801, Height = 226, Children = { new System.Windows.Controls.Primitives.UniformGrid { Columns = 2, Children = { new System.Windows.Controls.Image { Source = bg, Stretch = Stretch.UniformToFill }, new System.Windows.Controls.Image { Source = bg, Stretch = Stretch.UniformToFill } } }, new System.Windows.Controls.Image { Source = pic, Stretch = sc > 0 ? Stretch.Uniform : Stretch.Fill } } });
             g.Children.Add(pair);
         }
         var size = new Size(2430, 1160); g.Background = Brushes.DimGray; g.Measure(size); g.Arrange(new Rect(size)); g.UpdateLayout(); var b = new RenderTargetBitmap(2430, 1160, 96, 96, PixelFormats.Pbgra32); b.Render(g);
@@ -107,7 +110,7 @@ static class Program {
         w.IsVisibleChanged += (_, _) => {
             if (w.IsVisible) return; gaps.Sort(); if (gaps.Count > 0) report.Add($"  {gaps.Count} frames, middle {gaps[gaps.Count / 2]:0.0} ms, 95% under {gaps[(int)(gaps.Count * .95)]:0.0}, worst {gaps[^1]:0.0}");
             if (round < 5) { round++; app.Dispatcher.BeginInvoke(DispatcherPriority.Background, Begin); return; }
-            File.WriteAllLines(Path.Combine(Library.Home, "menu.txt"), report); var g = new System.Windows.Controls.Primitives.UniformGrid { Columns = 3 }; var bg = new BitmapImage(new Uri(a[2]));
+            File.WriteAllLines(Path.Combine(Library.Data, "menu.txt"), report); var g = new System.Windows.Controls.Primitives.UniformGrid { Columns = 3 }; var bg = new BitmapImage(new Uri(a[2]));
             foreach (var x in shots) g.Children.Add(new System.Windows.Controls.Grid { Margin = new Thickness(1), Children = { new System.Windows.Controls.Image { Source = bg, Stretch = Stretch.UniformToFill }, new System.Windows.Controls.Image { Source = x } } });
             var size = new Size(1920, 1080); g.Measure(size); g.Arrange(new Rect(size)); g.UpdateLayout(); var o = new RenderTargetBitmap(1920, 1080, 96, 96, PixelFormats.Pbgra32); o.Render(g); var e = new PngBitmapEncoder(); e.Frames.Add(BitmapFrame.Create(o)); using (var f = File.Create(a[1])) e.Save(f); app.Shutdown();
         };
@@ -117,11 +120,11 @@ static class Program {
     /// Draws a view into a picture without opening a window: --shot out.png view backdrop.jpg [search]
     static int Shot(string[] a) {
         var app = new Application(); SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext()); Library.LoadPrefs(); Library.Load();
-        var w = new Launcher(); var bg = new BitmapImage(new Uri(a[3])); w.Prepare(bg, a[2]); if (a.Length > 4) w.Type(a[4]);
-        var r = w.Root; w.Content = null; var size = new Size(1920, 1080);
+        var w = new Launcher(); var bg = new BitmapImage(new Uri(a[3])); w.Prepare(bg, a[2]); if (a.Length > 4 && !a[4].StartsWith("--")) w.Type(a[4]);
+        var r = w.Root; w.Content = null; int sz = Array.IndexOf(a, "--size"); var size = sz > 0 ? Size.Parse(a[sz + 1]) : new Size(1920, 1080);
         void Lay() { r.Measure(size); r.Arrange(new Rect(size)); r.UpdateLayout(); }
         Lay(); var t = new DispatcherTimer { Interval = TimeSpan.FromSeconds(6) };
-        t.Tick += (_, _) => { t.Stop(); Lay(); var b = new RenderTargetBitmap(1920, 1080, 96, 96, PixelFormats.Pbgra32); b.Render(r); var e = new PngBitmapEncoder(); e.Frames.Add(BitmapFrame.Create(b)); using (var f = File.Create(a[1])) e.Save(f); app.Shutdown(); };
+        t.Tick += (_, _) => { t.Stop(); Lay(); var b = new RenderTargetBitmap((int)size.Width, (int)size.Height, 96, 96, PixelFormats.Pbgra32); b.Render(r); var e = new PngBitmapEncoder(); e.Frames.Add(BitmapFrame.Create(b)); using (var f = File.Create(a[1])) e.Save(f); app.Shutdown(); };
         t.Start(); app.Run(); return 0;
     }
 }

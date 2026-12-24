@@ -1,7 +1,14 @@
 # PC makeover
 A glass look for Windows 11: my own Windows menu, a cinematic welcome and goodbye, a tidy desktop with moving wallpapers. Built with [Claude Code](https://claude.com/claude-code).
 
-This is made for one PC. Paths like `C:\Users\dex` are written into it, so change them before you try it, and read the scripts first: some change Windows settings.
+## Install (Windows 11)
+Glass Start, the menu and the welcome and goodbye animation, has a normal setup: no admin rights, no Windows settings changed, removable in Settings > Apps. It greets you with the name of your Windows account and finds your apps and your Steam and Epic games by itself.
+
+Build the setup with `glass-start\installer\build.ps1` (needs the .NET 9 SDK and Inno Setup 6). It ends up in `glass-start\installer\out`.
+
+The setup is not signed, so Windows SmartScreen may warn about an unknown publisher. The program listens for the Windows key to open its menu; it does not save or send what you type.
+
+Everything else here is still made for one PC. Paths like `C:\Users\dex` are written into it, so change them before you try it, and read the scripts first: some change Windows settings.
 
 The folders stay where they are, because Windows tasks, shortcuts and icons point to them. This small folder only holds the git history (its work tree is `C:\Users\dex`, everything else there is ignored by `.git\info\exclude`).
 
