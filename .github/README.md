@@ -19,3 +19,6 @@ Build (needs the .NET 9 SDK): `dotnet build src -c Release -o build2` in `glass-
 
 Not in here: wallpapers, clips, game covers and libraries made by other people, settings and logs, built programs, one-time clean-up scripts, the raw voice and effect clips (made with ElevenLabs, only the finished mixes are here), backups of Windows settings, and the ElevenLabs key (it is read from the environment variable `ELEVENLABS_API_KEY`).
 The Cinzel font in `glass-start\fonts` is under the Open Font License, its text is next to it.
+
+## License
+The code is under the [MIT license](../LICENSE): use it, change it and share it, as long as the copyright notice stays in. Two things are not covered by it: the Cinzel font (Open Font License) and the finished sound files (`*.wav` in `glass-start`), whose voice and some effects were made with ElevenLabs.
