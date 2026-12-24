@@ -45,7 +45,10 @@ partial class QuickReal {
     class DeviceEvents(Action tell) : IDeviceEvents { public int OnDeviceStateChanged(IntPtr id, int s) { tell(); return 0; } public int OnDeviceAdded(IntPtr id) => 0; public int OnDeviceRemoved(IntPtr id) => 0; public int OnDefaultDeviceChanged(int f, int r, IntPtr id) { if (r == 1) tell(); return 0; } public int OnPropertyValueChanged(IntPtr id, PK k) => 0; }
 
     IEnumerator list; bool hearing; volatile bool moved; readonly DeviceEvents devices; readonly VolumeEvents[] ears; readonly IVolume[] ends = new IVolume[2];     // 0 speakers, 1 microphone. Kept only while the panel is open
-    IEnumerator Devices => list ??= (IEnumerator)new Enumerator();
+    readonly object making = new(); IEnumerator Devices { get { lock (making) return list ??= Make(); } }
+    [DllImport("ole32.dll")] static extern int CoCreateInstance([MarshalAs(UnmanagedType.LPStruct)] Guid c, IntPtr o, int ctx, [MarshalAs(UnmanagedType.LPStruct)] Guid i, out IntPtr p);
+    /// Windows has only one such object per program, and .NET would hand out the wrapper the dock made on its own thread, which cannot be used here. So a wrapper of our own.
+    static IEnumerator Make() { Marshal.ThrowExceptionForHR(CoCreateInstance(typeof(Enumerator).GUID, 0, 23, typeof(IEnumerator).GUID, out var p)); try { return (IEnumerator)Marshal.GetUniqueObjectForIUnknown(p); } finally { Marshal.Release(p); } }
     static void Free(object o) { if (o != null) Marshal.ReleaseComObject(o); }
     static T Part<T>(IDevice d) where T : class { if (d == null) return null; try { return d.Activate(typeof(T).GUID, 23, 0, out var o) == 0 ? (T)o : null; } finally { Free(d); } }
     IDevice Default(int flow, int role = 1) => Devices.GetDefaultAudioEndpoint(flow, role, out var d) == 0 ? d : null;

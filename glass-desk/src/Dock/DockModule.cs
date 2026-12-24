@@ -13,7 +13,7 @@ sealed partial class DockModule : IModule {
     DockPrefs prefs = new(); DockWorker work; DockSigns signs; DockLabel label; DockPop pop; List<DockBar> bars = []; Dispatcher ui; HwndSource ear; DockNative.WinEvent heard; readonly List<IntPtr> hooks = [];
     readonly DispatcherTimer tick = new(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(1) }, soon = new() { Interval = TimeSpan.FromMilliseconds(40) }, soonFull = new() { Interval = TimeSpan.FromMilliseconds(60) }, redo = new() { Interval = TimeSpan.FromMilliseconds(600) }, peek = new() { Interval = TimeSpan.FromMilliseconds(70) };
     bool live, on, busy, again; int looksDone, news; int shellMsg, bornMsg, beat, minute = -1; long young, away; string shape; IntPtr active, frontHook, barHook; uint barPid; HashSet<IntPtr> known = [], trays = []; readonly HashSet<IntPtr> flashing = [];
-    (List<DockApp> pins, List<DockApp> others) apps = ([], []); (DockItem i, long at) popWas; readonly ConcurrentDictionary<string, (BitmapSource pic, string name)> looks = new();
+    (List<DockApp> pins, List<DockApp> others) apps = ([], []); (DockItem i, long at) popWas; readonly ConcurrentDictionary<string, (BitmapSource pic, string name)> looks = new(); readonly Dictionary<string, int> tries = [];
 
     public DockModule() {
         tick.Tick += (_, _) => Beat(); soon.Tick += (_, _) => { soon.Stop(); Refresh(); }; soonFull.Tick += (_, _) => { soonFull.Stop(); CheckFull(); }; redo.Tick += (_, _) => { redo.Stop(); if (Shape() != shape) Build(); else HideTaskbars(); }; peek.Tick += (_, _) => PeekStep();
@@ -94,7 +94,8 @@ sealed partial class DockModule : IModule {
             var (exe, id) = Win.App(h); met[h] = (pid, new DockWin(h, exe, id ?? "", DockModel.Host(exe) ? DockNative.CommandLine(pid) : ""), old ? m.born : ++order, old ? m.until : now + 5000);
         }
         var g = DockModel.Group(pins, hs.Select(h => met[h]).OrderBy(m => m.born).Select(m => m.w)); var all = g.pins.Concat(g.others).ToList(); Show(g, hs);
-        var missing = all.Where(a => !looks.ContainsKey(a.Key)).ToList(); if (missing.Count == 0) return; foreach (var a in missing) looks[a.Key] = Dress(a); Show(g, hs);
+        var missing = all.Where(a => !looks.TryGetValue(a.Key, out var l) || l.pic == null && tries.GetValueOrDefault(a.Key) < 6).ToList(); if (missing.Count == 0) return; foreach (var a in missing) { tries[a.Key] = tries.GetValueOrDefault(a.Key) + 1; looks[a.Key] = Dress(a); }     // an app that is just starting often has no icon yet
+        Show(g, hs);
         if (looks.Count > 150) foreach (var k in looks.Keys.Except(all.Select(a => a.Key)).ToList()) looks.TryRemove(k, out _);
     }
     void Show((List<DockApp>, List<DockApp>) g, List<IntPtr> hs) => ui.BeginInvoke(() => { if (!on) return; apps = g; known = [.. hs]; flashing.RemoveWhere(h => !Win.IsWindow(h)); foreach (var b in bars) b.Face.Fill(g, b.Room); });
@@ -147,7 +148,12 @@ sealed partial class DockModule : IModule {
         work.Do(() => { try { bool link = p.Path.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase), shell = p.Path.StartsWith("shell:"); Process.Start(new ProcessStartInfo(p.Path) { UseShellExecute = true, Arguments = link || shell ? "" : p.Args, WorkingDirectory = link || shell ? "" : Path.GetDirectoryName(p.Path) })?.Dispose(); } catch (Exception e) when (e is System.ComponentModel.Win32Exception or FileNotFoundException) { Log.Note("Dock could not open an app: " + e.Message); } });
     }
 
-    // ---------- the real taskbar for a moment (tray icons) ----------
+    // ---------- programs in the background (tray icons) ----------
+    public void Tray(DockFace f, Rect at) {
+        if (JustClosed(null) || bars.FirstOrDefault(b => b.Face == f) is not { } bar) return; HideLabel();
+        work.Do(() => { List<DockTray> l = []; try { l = DockTray.Read(); } catch (Exception e) { Log.Error(e); } ui.BeginInvoke(() => { if (on && bar.Open) pop.Show(at, DockTray.Face(l, t => { pop.Shut(); work.Do(t.Open); }, () => { pop.Shut(); PeekFrom(f); }), bar); }); });
+    }
+    // ---------- the real taskbar for a moment, for the menus only a real tray icon has ----------
     public void PeekFrom(DockFace f) {
         if (!live || bars.FirstOrDefault(b => b.Face == f) is not { } bar) return; var h = Win.Taskbars().FirstOrDefault(t => Win.Monitor(Win.MonitorFromWindow(t, 2)).Equals(bar.Mon)); if (h == 0) return;
         label.Off(); bar.Peek = h; away = Environment.TickCount64; bar.Sync(); Win.ShowWindowAsync(h, 8); peek.Start();

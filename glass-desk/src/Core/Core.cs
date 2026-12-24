@@ -87,6 +87,7 @@ static class Program {
     [STAThread] static int Main(string[] a) {
         if (a.Length > 1 && a[0] == "--guard") return Guard(int.Parse(a[1])); if (a.Contains("--repair")) return Repair();
         all = [.. typeof(Program).Assembly.GetTypes().Where(t => !t.IsAbstract && typeof(IModule).IsAssignableFrom(t)).Select(t => (IModule)Activator.CreateInstance(t)).OrderBy(m => m.Name)];
+        SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());     // the pieces start before the loop runs, and need it to find their way back to this thread
         if (a.Length > 0 && a[0] is "--check" or "--shot" or "--look") { Testing = true; return Try(a); }
         using var one = new Mutex(false, "GlassDesk.One"); bool first; try { first = one.WaitOne(a.Contains("--quit") ? 0 : 3000); } catch (AbandonedMutexException) { first = true; } using var quit = new EventWaitHandle(false, EventResetMode.AutoReset, "GlassDesk.Quit");
         if (a.Contains("--quit")) { if (!first) quit.Set(); return 0; } if (!first) return 0;
@@ -107,7 +108,7 @@ static class Program {
         try { Win.ShowTaskbar(true); Settings.Load(); foreach (var t in typeof(Program).Assembly.GetTypes().Where(t => t.Name == "Toasts")) ((IModule)Activator.CreateInstance(t)).Stop(); } catch (Exception e) { Log.Error(e); return 2; } finally { one.ReleaseMutex(); } return 0;
     }
     static int Try(string[] a) {
-        var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown }; SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext()); int r = 0;
+        var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown }; int r = 0;
         if (a[0] == "--look") { Glass.Look(a[1]); return 0; }
         var m = all.First(x => x.Name.Equals(a[1], StringComparison.OrdinalIgnoreCase));
         app.Dispatcher.BeginInvoke(() => { if (a[0] == "--shot") { try { m.Shot(a[2], a[3]); } catch (Exception e) { File.WriteAllText(a[2] + ".error.txt", e.ToString()); r = 1; } } else { var c = new Checker(); try { m.Check(c); } catch (Exception e) { c.T(e.ToString(), false); } File.WriteAllLines(Path.Combine(Settings.Home, "check-" + m.Name + ".txt"), c.Lines); r = c.Bad; } app.Shutdown(); });

@@ -26,15 +26,16 @@ const urls = {};
 async function load(img, type, name) {
   const k = type + "/" + name;
   urls[k] ??= api.thumb(type, name);
+  img.dataset.want = k;
   const u = await urls[k];
   if (!u) { delete urls[k]; img.alt = "Cannot read this photo"; return; }
-  if (img.getAttribute("src") !== u) img.src = u;
+  if (img.dataset.want === k && img.getAttribute("src") !== u) img.src = u;   /* a slow older preview must not replace a newer one */
 }
 const seen = new IntersectionObserver(list => {
   for (const x of list) if (x.isIntersecting) { seen.unobserve(x.target); load(x.target, x.target.dataset.t, x.target.dataset.n); }
 }, {root: null, rootMargin: "200px"});
 function lazy(type, name) {
-  const i = el("img", {alt: "", draggable: false});
+  const i = el("img", {alt: "", draggable: false, decoding: "async"});
   i.dataset.t = type; i.dataset.n = name;
   seen.observe(i);
   return i;
@@ -51,6 +52,38 @@ async function run(call) {
     return r.ok;
   } catch { toast("Something went wrong. Close Photo Picker and open it again."); }
   finally { busy = false; $("#desk").classList.remove("busy"); draw(); }
+}
+/* the wallpapers change in the background. Shows on which screens that is still going on */
+let watching = false;
+async function watch() {
+  if (watching) return;
+  watching = true;
+  try {
+    while (S.working.length) {
+      await new Promise(r => setTimeout(r, 350));
+      S.working = await api.working();
+      drawWork();
+    }
+  } finally { watching = false; }
+  if (!busy) act(() => api.state());
+}
+function drawWork() {
+  for (const s of Object.keys(SIDE)) {
+    const m = $("#" + s + " .monitor"), on = S.working.includes(s), old = m.querySelector(".work");
+    if (on && !old) m.append(el("div", {className: "work", textContent: "Changing the wallpaper"})); else if (!on) old?.remove();
+  }
+}
+/* tiles are made once and kept, so the pictures do not load again with every click */
+const tiles = {};
+function tile(key, make, type, name) {
+  const t = tiles[key] ??= make();
+  t.querySelector(".where")?.remove();
+  const w = where(type, name);
+  if (w) t.append(w);
+  return t;
+}
+function fill(host, list) {
+  if (list.length !== host.children.length || list.some((x, i) => host.children[i] !== x)) host.replaceChildren(...list);
 }
 const act = f => { if (!busy) return run(f()); };
 
@@ -129,21 +162,25 @@ function edit(f) {
 
 function drawLibrary() {
   seg($("#target"), [["left", "Left"], ["right", "Right"], ["both", "Both"]], target, v => { target = v; if (v !== "both") view = S.screens[v].type; draw(); });
-  $("#types").replaceChildren(...S.types.map(t => el("button", {className: "type", "aria-pressed": String(t.id === view), onclick: () => {
-      view = t.id;
-      t.photos.length ? act(() => api.set_type(target, t.id)) : draw();
-    }}, t.photos.length ? lazy(t.id, t.photos[0]) : null, where(t.id), el("strong", {textContent: NAMES[t.id]}))));
+  fill($("#types"), S.types.map(t => {
+    const b = tile("type " + t.id + " " + (t.photos[0] ?? ""), () => el("button", {className: "type"}, t.photos.length ? lazy(t.id, t.photos[0]) : null, el("strong", {textContent: NAMES[t.id]})), t.id);
+    b.setAttribute("aria-pressed", String(t.id === view));
+    b.onclick = () => { view = t.id; t.photos.length ? act(() => api.set_type(target, t.id)) : draw(); };
+    return b;
+  }));
 
   const t = S.types.find(x => x.id === view), mine = view === "my photos";
   $("#listTitle").textContent = `${NAMES[view]}, ${t.photos.length} photo${t.photos.length === 1 ? "" : "s"}`;
   if (!polling) $("#listActions").replaceChildren(...(mine
     ? [el("button", {onclick: () => act(() => api.add(false))}, icon(0xE710), "Add photos"), el("button", {onclick: () => act(() => api.add(true))}, icon(0xE8B7), "Add a folder")]
     : [el("button", {onclick: more}, icon(0xE896), "Get 6 more photos")]));
-  $("#photos").replaceChildren(...(t.photos.length ? t.photos.map(n => el("div", {className: "photo"},
-      el("button", {className: "pick", title: target === "both" ? "Show on the left screen" : `Show on the ${target} screen`, "aria-label": "Show " + n, onclick: () => act(() => api.show(target, view, n))}, lazy(view, n)),
-      where(view, n),
-      el("button", {className: "drop", title: "Take out of the rotation", "aria-label": "Remove " + n, onclick: () => act(() => api.remove(view, n))}, icon(0xE74D))))
-    : [el("div", {className: "empty"}, el("b", {textContent: "No photos here yet"}), mine ? "Add photos or a whole folder. Photo Picker makes copies, so your originals stay where they are." : "Get some more photos to use this type.")]));
+  fill($("#photos"), t.photos.length ? t.photos.map(n => {
+    const type = view, p = tile(type + "/" + n, () => el("div", {className: "photo"},
+      el("button", {className: "pick", "aria-label": "Show " + n, onclick: () => act(() => api.show(target, type, n))}, lazy(type, n)),
+      el("button", {className: "drop", title: "Take out of the rotation", "aria-label": "Remove " + n, onclick: () => act(() => api.remove(type, n))}, icon(0xE74D))), type, n);
+    p.firstChild.title = target === "both" ? "Show on the left screen" : `Show on the ${target} screen`;
+    return p;
+  }) : [el("div", {className: "empty"}, el("b", {textContent: "No photos here yet"}), mine ? "Add photos or a whole folder. Photo Picker makes copies, so your originals stay where they are." : "Get some more photos to use this type.")]);
   const r = $("#removed");
   r.hidden = !t.removed.length;
   r.querySelector("summary").textContent = `Removed (${t.removed.length})`;
@@ -155,7 +192,8 @@ function draw() {
   if (!S) return;
   view ??= S.screens.left.type;
   seg($("#interval"), [[5, "5 min"], [15, "15 min"], [30, "30 min"], [60, "1 hour"], [1440, "Day"], [0, "Never"]], S.interval, v => act(() => api.set_interval(v)));
-  drawDesk(); drawBoxes(); drawLibrary();
+  drawDesk(); drawBoxes(); drawLibrary(); drawWork();
+  if (S.working.length) watch();
 }
 
 async function more() {
@@ -187,6 +225,6 @@ function start() {
   api = window.pywebview.api;
   act(() => api.state());
   /* the scheduled change can happen while the window is open */
-  setInterval(async () => { if (!document.hidden && !busy && S && await api.stamp() !== S.stamp) act(() => api.state()); }, 5000);
+  setInterval(async () => { if (!document.hidden && !busy && S && await api.stamp() !== S.stamp) act(() => api.state()); }, 2000);
 }
 window.pywebview?.api?.state ? start() : window.addEventListener("pywebviewready", start);

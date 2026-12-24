@@ -41,6 +41,11 @@ static class DockNative {
         var p = OpenProcess(0x1000, false, pid); if (p == 0) return ""; IntPtr b = 0;
         try { NtQueryInformationProcess(p, 60, 0, 0, out int n); if (n is <= 16 or > 200000) return ""; b = Marshal.AllocHGlobal(n); return NtQueryInformationProcess(p, 60, b, n, out _) == 0 ? Marshal.PtrToStringUni(Marshal.ReadIntPtr(b, 8), Marshal.ReadInt16(b) / 2 & 0x7FFF) : ""; } finally { if (b != 0) Marshal.FreeHGlobal(b); CloseHandle(p); }
     }
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern bool QueryFullProcessImageNameW(IntPtr p, int f, char[] b, ref int n); [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern int GetApplicationUserModelId(IntPtr p, ref int n, char[] b);
+    /// File and Store id of a running program.
+    public static (string exe, string id) Program(uint pid) {
+        var p = OpenProcess(0x1000, false, pid); if (p == 0) return ("", null); try { var b = new char[1024]; int n = 1024; var exe = QueryFullProcessImageNameW(p, 0, b, ref n) ? new string(b, 0, n) : ""; n = 1024; return (exe, GetApplicationUserModelId(p, ref n, b) == 0 ? new string(b, 0, n - 1) : null); } finally { CloseHandle(p); }
+    }
     /// The icon a window shows itself. It belongs to that window, so it is copied and not destroyed.
     public static BitmapSource WindowIcon(IntPtr h) {
         SendMessageTimeoutW(h, 0x7F, 1, 0, 2, 150, out var i); if (i == 0) i = GetClassLongPtrW(h, -14); if (i == 0) return null;

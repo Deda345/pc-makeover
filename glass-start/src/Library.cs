@@ -119,13 +119,27 @@ static class Library {
         } catch (Exception e) { return e.Message; }
     }
 
-    // Icons are read one after another on a background thread and kept.
-    static readonly ConcurrentDictionary<string, BitmapSource> icons = new(); static readonly BlockingCollection<Action> work = [];
-    static Library() { var t = new Thread(() => { foreach (var a in work.GetConsumingEnumerable()) try { a(); } catch { } }) { IsBackground = true, Priority = ThreadPriority.BelowNormal }; t.SetApartmentState(ApartmentState.STA); t.Start(); }
+    // Icons are read on a few background threads and kept. What is on the screen right now goes before the rest.
+    static readonly ConcurrentDictionary<string, BitmapSource> icons = new(); static readonly BlockingCollection<Action> work = [], now = [];
+    static Library() { for (int n = 0; n < 4; n++) { var t = new Thread(() => { while (true) { BlockingCollection<Action>.TakeFromAny([now, work], out var a); try { a(); } catch { } } }) { IsBackground = true, Priority = ThreadPriority.BelowNormal }; t.SetApartmentState(ApartmentState.STA); t.Start(); } }
     public static void Background(Action a) => work.Add(a);
+    /// All icons once, so that the Apps page is complete the first time it opens.
+    public static void ReadIcons() { foreach (var i in Pinned().Concat(Apps).Concat(Games).Concat(Launchers).Where(i => i.IconPath != "" && i.Cover == null)) work.Add(() => Read(i)); }
+    static BitmapSource Read(Item i) { if (icons.TryGetValue(i.IconPath, out var b)) return b; var x = Native.Icon(i.IconPath, 96); if (x != null) icons[i.IconPath] = x = Native.Blank(x) ? Letter(i.Name) : x; return x; }
     public static void Icon(Item i, Action<BitmapSource> done) {
         if (i.IconPath == "") return;
         if (icons.TryGetValue(i.IconPath, out var b)) { done(b); return; }
-        Background(() => { var x = Native.Icon(i.IconPath, 96); if (x == null) return; icons[i.IconPath] = x; System.Windows.Application.Current.Dispatcher.BeginInvoke(() => done(x)); });
+        var ui = System.Windows.Application.Current.Dispatcher; void Tell(BitmapSource x) => ui.BeginInvoke(() => done(x));
+        now.Add(() => { if (Read(i) is { } x) { Tell(x); return; }
+            Task.Delay(1500).ContinueWith(_ => now.Add(() => Tell(Read(i) ?? Letter(i.Name)))); });     // Windows can be busy making the icon: once more, then the first letter
+    }
+    /// For what has no icon: its first letter on a coloured tile.
+    static BitmapSource Letter(string name) {
+        var c = name.FirstOrDefault(char.IsLetterOrDigit); string[] tints = ["#3B82F6", "#8B5CF6", "#0EA5A4", "#E0662F", "#D6457A", "#4C9A4A"]; var v = new System.Windows.Media.DrawingVisual();
+        using (var d = v.RenderOpen()) {
+            d.DrawRoundedRectangle(new System.Windows.Media.SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(tints[name.Sum(x => x) % tints.Length])), null, new System.Windows.Rect(6, 6, 84, 84), 20, 20);
+            var t = new System.Windows.Media.FormattedText(char.ToUpper(c == 0 ? '?' : c).ToString(), System.Globalization.CultureInfo.InvariantCulture, System.Windows.FlowDirection.LeftToRight, new System.Windows.Media.Typeface(new System.Windows.Media.FontFamily("Segoe UI"), System.Windows.FontStyles.Normal, System.Windows.FontWeights.SemiBold, System.Windows.FontStretches.Normal), 50, System.Windows.Media.Brushes.White, 1); d.DrawText(t, new System.Windows.Point(48 - t.Width / 2, 48 - t.Height / 2));
+        }
+        var b = new RenderTargetBitmap(96, 96, 96, 96, System.Windows.Media.PixelFormats.Pbgra32); b.Render(v); b.Freeze(); return b;
     }
 }

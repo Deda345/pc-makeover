@@ -75,12 +75,17 @@ static class Win {
     [ComImport, Guid("bcc18b79-ba16-442f-80c4-8a59c30c463b"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] interface IShellItemImageFactory { [PreserveSig] int GetImage(SIZE s, int flags, out IntPtr bmp); }
     [StructLayout(LayoutKind.Sequential)] struct BITMAP { public int Type, W, H, Stride; public short Planes, Bpp; public IntPtr Bits; } [DllImport("gdi32.dll")] static extern int GetObjectW(IntPtr h, int n, out BITMAP b);
     [StructLayout(LayoutKind.Sequential)] struct BMI { public int Size, W, H; public short Planes, Bpp; public int Comp, Img, X, Y, Used, Imp; } [DllImport("gdi32.dll")] static extern int GetDIBits(IntPtr dc, IntPtr b, uint start, uint lines, byte[] bits, ref BMI bi, uint use);
+    /// Programs that only bring a small icon get it back in the middle of a big empty frame. True if this is such a picture: something at the edge, nothing between 5% and 15%, something inside.
+    static bool Framed(byte[] px, int w, int h) {
+        if (w < 60 || w != h) return false; bool Any(int from, int to) { for (int y = from; y < h - from; y++) for (int x = from; x < w - from; x++) if ((x < to || y < to || x >= w - to || y >= h - to) && px[(y * w + x) * 4 + 3] > 24) return true; return false; }
+        return Any(0, w / 25) && !Any(w / 20, w * 3 / 20);
+    }
     /// Icon of a file, shortcut or installed app ("shell:AppsFolder\id"), with transparency, or null. Can be slow: not on the UI thread.
     public static BitmapSource Icon(string path, int size) {
         IntPtr b = 0; try {
             SHCreateItemFromParsingName(path, 0, typeof(IShellItemImageFactory).GUID, out var f); var n = new SIZE { W = size, H = size }; if (f.GetImage(n, 5, out b) != 0 && f.GetImage(n, 1, out b) != 0) return null;
-            GetObjectW(b, Marshal.SizeOf<BITMAP>(), out var i); var bi = new BMI { Size = 40, W = i.W, H = -i.H, Planes = 1, Bpp = 32 }; var px = new byte[i.W * i.H * 4]; var dc = GetDC(0); GetDIBits(dc, b, 0, (uint)i.H, px, ref bi, 0); ReleaseDC(0, dc);
-            bool alpha = false; for (int k = 3; k < px.Length && !alpha; k += 4) alpha = px[k] != 0; if (!alpha) for (int k = 3; k < px.Length; k += 4) px[k] = 255; var s = BitmapSource.Create(i.W, i.H, 96, 96, System.Windows.Media.PixelFormats.Pbgra32, null, px, i.W * 4); s.Freeze(); return s;
+            Read: GetObjectW(b, Marshal.SizeOf<BITMAP>(), out var i); var bi = new BMI { Size = 40, W = i.W, H = -i.H, Planes = 1, Bpp = 32 }; var px = new byte[i.W * i.H * 4]; var dc = GetDC(0); GetDIBits(dc, b, 0, (uint)i.H, px, ref bi, 0); ReleaseDC(0, dc);
+            bool alpha = false; for (int k = 3; k < px.Length && !alpha; k += 4) alpha = px[k] != 0; if (!alpha) for (int k = 3; k < px.Length; k += 4) px[k] = 255; if (alpha && Framed(px, i.W, i.H)) { DeleteObject(b); b = 0; if (f.GetImage(new SIZE { W = 48, H = 48 }, 4, out b) != 0) return null; goto Read; } var s = BitmapSource.Create(i.W, i.H, 96, 96, System.Windows.Media.PixelFormats.Pbgra32, null, px, i.W * 4); s.Freeze(); return s;
         } catch (Exception e) when (e is COMException or System.IO.IOException or ArgumentException) { return null; } finally { if (b != 0) DeleteObject(b); }
     }
     [StructLayout(LayoutKind.Sequential)] struct PKEY { public Guid Id; public int N; } [StructLayout(LayoutKind.Sequential)] struct PROP { public short Vt; public short a, b, c; public IntPtr P, Q; }

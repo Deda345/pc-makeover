@@ -117,13 +117,15 @@ _depth = __import__("threading").local()
 
 
 @contextlib.contextmanager
-def locked(timeout=120):
-    """One change at a time, across the app and the scheduled rotation."""
-    if getattr(_depth, "n", 0):
+def locked(timeout=120, name="config.lock"):
+    """One change at a time, across the app and the scheduled rotation. config.lock is for the settings and only ever held for a moment,
+    screens.lock is for changing the wallpapers, which can take long."""
+    held = _depth.__dict__.setdefault("held", set())
+    if name in held:
         yield
         return
     import msvcrt
-    f = open(p("config.lock"), "a+b")
+    f = open(p(name), "a+b")
     end = time.monotonic() + timeout
     try:
         while True:
@@ -135,11 +137,11 @@ def locked(timeout=120):
                 if time.monotonic() > end:
                     raise TimeoutError("Photo Picker is busy. Try again in a moment.")
                 time.sleep(.05)
-        _depth.n = 1
+        held.add(name)
         try:
             yield
         finally:
-            _depth.n = 0
+            held.discard(name)
             f.seek(0)
             msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
     finally:
@@ -424,6 +426,25 @@ def apply(c, which=SCREENS):
     return ok
 
 
+def settle(which=SCREENS):
+    """Makes the given screens show what the settings say. The settings are not held meanwhile, so the next choice never has to wait."""
+    with locked(600, "screens.lock"):
+        c = load()
+        was = copy.deepcopy(c["screens"])
+        shown = apply(c, which)
+        if c["screens"] != was:                           # a photo could not be read and was skipped
+            with locked():
+                now = load()
+                for s in which:
+                    if now["screens"][s] == was[s]:
+                        now["screens"][s] = c["screens"][s]
+                save(now)
+    return shown
+
+
+later = settle                                            # the app puts this in the background
+
+
 def log(msg):
     with contextlib.suppress(OSError):
         path = p("rotation.log")
@@ -439,9 +460,10 @@ def rotate(which=SCREENS, scheduled=False):
         if scheduled and c["interval"] == 0:
             return []
         moved = advance(c, which)
-        shown = apply(c, moved)
         save(c)
+    shown = later(moved)
     if scheduled:
+        c = load()
         log("showing " + ", ".join("%s: %s/%s" % (s, c["screens"][s]["type"], c["screens"][s]["photo"]) for s in shown) if shown else "nothing to change")
     return shown
 
@@ -459,8 +481,8 @@ def set_type(which, t):
             c["screens"][s].update(type=t, keep=False, photo="")
         for s in advance(c, change):
             pass
-        apply(c, change)
         save(c)
+    later(change)
 
 
 def show_photo(screen, t, name):
@@ -475,8 +497,8 @@ def show_photo(screen, t, name):
         if (oc["type"], oc["photo"]) == (t, name) and len(photos(c, t)) > 1:
             oc["keep"] = False
             moved += advance(c, [o])
-        apply(c, moved)
         save(c)
+    later(moved)
 
 
 def set_keep(screen, on):
@@ -496,8 +518,9 @@ def remove(t, name):
         hit = [s for s in SCREENS if (c["screens"][s]["type"], c["screens"][s]["photo"]) == (t, name)]
         for s in hit:
             c["screens"][s]["keep"] = False
-        apply(c, advance(c, hit))
+        moved = advance(c, hit)
         save(c)
+    later(moved)
 
 
 def restore(t, name):
@@ -511,10 +534,9 @@ def set_boxes(b):
     with locked():
         c = load()
         c["boxes"] = clean_boxes(b)
-        ok = apply(c, ["left"])
         save(c)
-        if ok:
-            tidy(c)
+    if later(["left"]):
+        tidy(c)
 
 
 def set_interval(m):

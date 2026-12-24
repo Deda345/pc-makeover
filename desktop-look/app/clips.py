@@ -15,11 +15,35 @@ def is_clip(name):
     return name.lower().endswith(EXT)
 
 
+class Cancelled(Exception):
+    """Something newer was chosen."""
+
+
+cancelled = lambda: False                                 # the app answers True here as soon as something newer was chosen
+
+
+def check():
+    if cancelled():
+        raise Cancelled
+
+
 def run(args, timeout=300):
-    r = subprocess.run(args, capture_output=True, creationflags=QUIET | 0x4000, timeout=timeout)   # below normal priority
+    check()
+    end = time.monotonic() + timeout
+    with subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, creationflags=QUIET | 0x4000) as r:   # below normal priority
+        while True:
+            try:
+                out, err = r.communicate(timeout=.15)
+                break
+            except subprocess.TimeoutExpired:
+                if cancelled() or time.monotonic() > end:
+                    r.kill()
+                    r.communicate()
+                    check()
+                    raise ValueError("ffmpeg took too long")
     if r.returncode:
-        raise ValueError(r.stderr.decode("utf8", "replace")[-300:] or "ffmpeg failed")
-    return r.stdout
+        raise ValueError(err.decode("utf8", "replace")[-300:] or "ffmpeg failed")
+    return out
 
 
 def encode(before, dst):
@@ -94,9 +118,12 @@ def overlay(b, tint, shade):
     return Image.fromarray(np.dstack([rgb, a * 255]).round().astype("uint8"), "RGBA")
 
 
+def boxed_path(c, t, name):
+    return core.p("ready", t, "left-boxed", "%s~%s%s" % (os.path.splitext(name)[0], core.box_id(c["boxes"]), EXT))
+
+
 def boxed_clip(c, t, name):
-    src, b = core.p("photos", t, name), c["boxes"]
-    dst = core.p("ready", t, "left-boxed", "%s~%s%s" % (os.path.splitext(name)[0], core.box_id(b), EXT))
+    src, b, dst = core.p("photos", t, name), c["boxes"], boxed_path(c, t, name)
     if core.fresh(dst, src):
         return dst
     from PIL import Image, ImageDraw
@@ -195,6 +222,7 @@ def tell(*args):
 
 def _send(x, number, path, wait=12):
     """Hands Lively a clip and waits for its record. True: on the wanted screen. A number: it turned up on the other screen, which has that number."""
+    check()
     name = os.path.basename(path)
     tell("setwp", "--file", path, "--monitor", str(number))
     end = time.monotonic() + wait
@@ -212,7 +240,7 @@ def _send(x, number, path, wait=12):
 def play(screen, path, safe=None):
     """Shows a clip on a screen, or takes the clip away when path is None.
     Lively's numbering of the screens can change, so a number is only trusted when Lively's own record shows it. Until then the number is
-    found with `safe`, a clip that may land on either screen. A clip is never sent to a number that belongs to the other screen."""
+    found with `safe`, which gives a clip that may land on either screen. A clip is never sent to a number that belongs to the other screen."""
     if core.TEST and not FAKE:
         with open(core.p("live.log"), "a", encoding="utf-8") as f:
             f.write("%s|%s\n" % (screen, path))
@@ -230,7 +258,7 @@ def play(screen, path, safe=None):
     number = now[x][0] if x in now else next((3 - v[0] for v in now.values()), None)
     if number is None:
         number = 1 if screen == "left" else 2
-        got = _send(x, number, safe or path)
+        got = _send(x, number, safe() if safe else path)
         if got is False:
             core.log("Lively did not answer")
             return False
@@ -250,11 +278,16 @@ def show(c, screen, t, name):
     if not is_clip(name):
         return play(screen, None)
     try:
-        path, on = ready_clip(c, screen, t, name), c["boxes"]["on"]
+        on = c["boxes"]["on"]
+        if screen == "left" and on and not core.fresh(boxed_path(c, t, name), core.p("photos", t, name)):
+            play(screen, None)                            # making the clip takes a while: the still photo with the boxes shows meanwhile
+        path = ready_clip(c, screen, t, name)
         if screen == "left" and on and os.path.basename(os.path.dirname(path)) != "left-boxed":
             raise ValueError("clip has no boxes")
-        if play(screen, path, ready_clip(c, "left", t, name) if on else None):
+        if play(screen, path, (lambda: ready_clip(c, "left", t, name)) if on else None):
             return True
+    except Cancelled:
+        raise
     except Exception as e:
         core.log("clip problem with %s: %r" % (name, e))
     try:

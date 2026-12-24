@@ -57,20 +57,34 @@ static class Native {
         try {
             SHCreateItemFromParsingName(path, IntPtr.Zero, typeof(IShellItemImageFactory).GUID, out var f);
             if (f.GetImage(new SIZE { W = size, H = size }, 0x4 | 0x1, out b) != 0 && f.GetImage(new SIZE { W = size, H = size }, 0x1, out b) != 0) return null;
-            return FromAlphaBitmap(b);
+            var s = FromAlphaBitmap(b, out bool framed); if (framed) { DeleteObject(b); b = IntPtr.Zero; if (f.GetImage(new SIZE { W = 48, H = 48 }, 0x4, out b) == 0) s = FromAlphaBitmap(b, out _); }
+            return s;
         } catch { return null; } finally { if (b != IntPtr.Zero) DeleteObject(b); }
     }
     [StructLayout(LayoutKind.Sequential)] struct BITMAP { public int Type, W, H, Stride; public short Planes, Bpp; public IntPtr Bits; }
     [DllImport("gdi32.dll")] static extern int GetObjectW(IntPtr h, int n, out BITMAP b);
     [StructLayout(LayoutKind.Sequential)] struct BMI { public int Size, W, H; public short Planes, Bpp; public int Comp, Img, X, Y, Used, Imp; }
     [DllImport("gdi32.dll")] static extern int GetDIBits(IntPtr dc, IntPtr b, uint start, uint lines, byte[] bits, ref BMI bi, uint use);
-    static BitmapSource FromAlphaBitmap(IntPtr h) {
+    /// Programs that only bring a small icon get it back in the middle of a big empty frame. True if this is such a picture: something at the edge, nothing between 5% and 15%, something inside.
+    static bool Framed(byte[] px, int w, int h) {
+        if (w < 90 || w != h) return false; bool Any(int from, int to) { for (int y = from; y < h - from; y++) for (int x = from; x < w - from; x++) if ((x < to || y < to || x >= w - to || y >= h - to) && px[(y * w + x) * 4 + 3] > 24) return true; return false; }
+        return Any(0, w / 25) && !Any(w / 20, w * 3 / 20);
+    }
+    static BitmapSource FromAlphaBitmap(IntPtr h, out bool framed) {
         GetObjectW(h, Marshal.SizeOf<BITMAP>(), out var b);
         var bi = new BMI { Size = 40, W = b.W, H = -b.H, Planes = 1, Bpp = 32 }; var px = new byte[b.W * b.H * 4];
         var dc = GetDC(IntPtr.Zero); GetDIBits(dc, h, 0, (uint)b.H, px, ref bi, 0); ReleaseDC(IntPtr.Zero, dc);
         bool alpha = false; for (int i = 3; i < px.Length && !alpha; i += 4) alpha = px[i] != 0;
         if (!alpha) for (int i = 3; i < px.Length; i += 4) px[i] = 255;
-        var s = BitmapSource.Create(b.W, b.H, 96, 96, System.Windows.Media.PixelFormats.Pbgra32, null, px, b.W * 4); s.Freeze(); return s;
+        framed = alpha && Framed(px, b.W, b.H); BitmapSource s = BitmapSource.Create(b.W, b.H, 96, 96, System.Windows.Media.PixelFormats.Pbgra32, null, px, b.W * 4);
+        if (b.W > 128) s = new CachedBitmap(new TransformedBitmap(s, new System.Windows.Media.ScaleTransform(96.0 / b.W, 96.0 / b.W)), BitmapCreateOptions.None, BitmapCacheOption.OnLoad);     // there are hundreds, so none is kept bigger than needed
+        s.Freeze(); return s;
+    }
+    /// The white sheet of paper Windows uses when a program or link has no icon of its own.
+    public static bool Blank(BitmapSource s) {
+        int w = s.PixelWidth, h = s.PixelHeight; var px = new byte[w * h * 4]; s.CopyPixels(px, w * 4, 0); int l = w, r = 0, t = h, d = 0, full = 0, white = 0;
+        for (int i = 0; i < px.Length; i += 4) { if (px[i + 3] < 200) continue; int x = i / 4 % w, y = i / 4 / w; l = Math.Min(l, x); r = Math.Max(r, x); t = Math.Min(t, y); d = Math.Max(d, y); full++; if (px[i] > 205 && Math.Abs(px[i] - px[i + 2]) < 12) white++; }
+        if (full == 0) return true; double bw = r - l + 1, bh = d - t + 1; return white > full * .9 && full > bw * bh * .88 && bw / bh is > .68 and < .86;
     }
 
     /// Small copy of what is on the monitor. Shrinking it is most of the blur.

@@ -26,6 +26,7 @@ button.pressed:hover:not(:disabled){background:#b4d1f0}
 .monitor.chosen{box-shadow:0 0 0 2px var(--accent-soft),0 14px 34px rgba(0,0,0,.4)}
 .monitor>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transition:opacity .25s}
 .busy .monitor>img{opacity:.55}
+.monitor .work{position:absolute;right:10px;top:10px;padding:4px 11px;border-radius:6px;background:rgba(8,13,22,.78);font-size:12px}
 .monitor .off{position:absolute;inset:0;display:grid;place-items:center;background:rgba(8,13,22,.78);color:var(--dim)}
 /* same numbers as the real wallpaper, scaled from 1920 x 1080 */
 .box{--u:calc(100cqw/1920);position:absolute;border-radius:calc(26*var(--u));border:1px solid rgba(255,255,255,.4);background:rgba(18,24,40,var(--t));backdrop-filter:blur(calc(var(--b)*var(--u)));box-shadow:0 calc(8*var(--u)) calc(36*var(--u)) rgba(0,0,0,.22);font:600 calc(32*var(--u))/1 "Segoe UI",sans-serif;text-align:center;padding-top:calc(29*var(--u));text-shadow:0 1px 4px rgba(0,0,0,.6);overflow:hidden;white-space:nowrap}

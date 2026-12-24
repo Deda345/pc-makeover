@@ -1,5 +1,5 @@
 """Run: python -m unittest discover -s tests   (works on a temp copy, never touches the real desktop)"""
-import hashlib, io, json, os, shutil, subprocess, sys, tempfile, unittest
+import hashlib, io, json, os, shutil, subprocess, sys, tempfile, time, unittest
 TMP = tempfile.mkdtemp(prefix="photopicker-")
 os.environ["PHOTOPICKER_ROOT"], os.environ["PHOTOPICKER_UI"] = TMP, os.path.join(TMP, "ui")
 APP = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -100,6 +100,49 @@ class Rotation(Base):
         self.assertRaises(ValueError, core.set_interval, 7)
 
 
+class Background(Base):
+    """A slow wallpaper must not hold anything up."""
+    def setUp(self):
+        super().setUp()
+        import photopicker, clips
+        self.clips, self.slow, self.done, self.real = clips, True, [], core.apply
+
+        def apply(c, which=core.SCREENS):
+            for _ in range(60 if self.slow else 0):
+                clips.check()
+                time.sleep(.05)
+            self.done.append({s: c["screens"][s]["photo"] for s in which})
+            return list(which)
+        core.apply = apply
+        self.api = photopicker.Api()
+
+    def tearDown(self):
+        core.apply, core.later, self.clips.cancelled = self.real, core.settle, lambda: False
+
+    def test_answers_at_once_and_newest_wins(self):
+        for n in ("s2.jpg", "s0.jpg", "s4.jpg"):
+            t = time.monotonic()
+            r = self.api.show("left", "scenery", n)
+            self.assertLess(time.monotonic() - t, .6)
+            self.assertEqual((r["ok"], r["state"]["screens"]["left"]["photo"], r["state"]["working"]), (True, n, ["left"]))
+            time.sleep(.3)
+        t = time.monotonic()
+        core.save(core.load())
+        with core.locked(1): pass                         # the scheduled change can use the settings meanwhile
+        self.assertLess(time.monotonic() - t, .5)
+        self.slow = False
+        while self.api.working() and time.monotonic() - t < 8: time.sleep(.05)
+        self.assertEqual((self.done, self.api.working()), ([{"left": "s4.jpg"}], []))
+
+    def test_unfinished_screen_is_not_forgotten(self):
+        self.api.show("right", "cars", "c1.png")
+        time.sleep(.3)
+        self.api.show("left", "scenery", "s4.jpg")
+        t = time.monotonic()
+        while self.api.working() and time.monotonic() - t < 8: time.sleep(.05)
+        self.assertEqual(self.done, [{"left": "s4.jpg", "right": "c1.png"}])
+
+
 class Trouble(Base):
     def test_empty_type(self):
         self.assertRaises(ValueError, core.set_type, core.SCREENS, "anime")
@@ -160,7 +203,11 @@ class Clips(Base):
     def test_rotation_and_boxes(self):
         core.set_type(core.SCREENS, "games")
         for _ in range(4): core.rotate()
-        for s, f in self.log():
+        log = self.log()
+        self.assertEqual(sum(f == "None" for _, f in log), 3)     # once for each clip that had to be made: the still photo shows meanwhile
+        for (s, f), after in zip(log, log[1:] + [None]):
+            if f == "None":
+                self.assertEqual((s, after[0], "left-boxed" in after[1]), ("left", "left", True)); continue
             self.assertTrue(f.endswith(".mp4") and os.path.exists(f)); self.assertEqual("left-boxed" in f, s == "left", f)
         core.set_type(["left"], "scenery"); self.assertEqual(self.log()[-1], ["left", "None"])
 

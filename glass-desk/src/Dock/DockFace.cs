@@ -18,7 +18,7 @@ class DockFace : Panel {
     public DockFace(DockModule desk) {
         this.desk = desk; Background = Brushes.Transparent; Children.Add(row); row.Height = High; row.Margin = new Thickness(5, 0, 5, 0);
         row.Children.Add(StartButton()); row.Children.Add(pins); row.Children.Add(line); row.Children.Add(others); row.Children.Add(Divider()); line.Visibility = Visibility.Collapsed;
-        row.Children.Add(Flat(Glass.Glyph("\uE70E", 11), 28, "Show the Windows taskbar", _ => desk.PeekFrom(this)));
+        row.Children.Add(Flat(Glass.Glyph("\uE70E", 11), 28, "Background apps", r => desk.Tray(this, r)));
         row.Children.Add(Flat(new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Children = { new Grid { Children = { arcs, net } }, new Border { Width = 9 }, vol } }, 58, "Network and sound", r => Hub.ToggleQuick?.Invoke(r)));
         time.HorizontalAlignment = date.HorizontalAlignment = HorizontalAlignment.Center; time.LineHeight = 16; time.LineStackingStrategy = date.LineStackingStrategy = LineStackingStrategy.BlockLineHeight; date.LineHeight = 13;
         row.Children.Add(Flat(new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { time, date } }, 74, "Clock and notifications", r => Hub.ToggleHistory?.Invoke(r)));

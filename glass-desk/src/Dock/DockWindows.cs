@@ -53,7 +53,8 @@ class DockLabel : DockGlass {
 class DockPop : DockGlass {
     public DockItem For; public Action Gone; readonly DispatcherTimer look = new() { Interval = TimeSpan.FromMilliseconds(30) }; bool down; (int x, int y, int w, int h) at;
     public DockPop() { look.Tick += (_, _) => { bool d = Keys.Held(1) || Keys.Held(2) || Keys.Held(4), press = d && !down; down = d; if (Keys.Held(0x1B) || press && Win.GetCursorPos(out var p) && !(p.X >= at.x && p.X < at.x + at.w && p.Y >= at.y && p.Y < at.y + at.h)) Shut(); }; }
-    public void Show(DockItem i, FrameworkElement face, DockBar bar) { For = i; Content = face; face.ClearValue(WidthProperty); var r = DockFace.OnScreen(i); at = Above(face, r.X + r.Width / 2, bar.Strip.T - 6 * bar.Scale, bar.Mon, bar.Scale); Place(at.x, at.y, at.w, at.h); down = true; look.Start(); Appear(0, 10, 220); }
+    public void Show(DockItem i, FrameworkElement face, DockBar bar) { For = i; Show(DockFace.OnScreen(i), face, bar, true); }
+    public void Show(Rect r, FrameworkElement face, DockBar bar, bool item = false) { if (!item) For = null; Content = face; face.ClearValue(WidthProperty); at = Above(face, r.X + r.Width / 2, bar.Strip.T - 6 * bar.Scale, bar.Mon, bar.Scale); Place(at.x, at.y, at.w, at.h); down = true; look.Start(); Appear(0, 10, 220); }
     public void Shut() { if (!Open) return; look.Stop(); Vanish(); Gone?.Invoke(); }
 
     public static FrameworkElement Rows(params UIElement[] rows) { var s = new StackPanel(); foreach (var r in rows) s.Children.Add(r); return Edge(s, 5); }

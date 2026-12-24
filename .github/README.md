@@ -19,7 +19,7 @@ Use git from inside `C:\Users\dex\pc-makeover`:
 | Folder | What it is |
 |---|---|
 | `glass-start` | Glass Windows menu, the "Welcome, Dexter" and "Goodbye, Dexter" animations with their sound (`sound.py`, `bye.py`), sign-in setup in `signin`. `turn-off.ps1` undoes the menu, `signin\off.ps1` the sign-in part |
-| `glass-desk` | Glass dock, Alt+Tab, notifications and quick settings. In progress |
+| `glass-desk` | Glass dock, Alt+Tab, notifications and quick settings. |
 | `desktop-look` | Desktop boxes, moving wallpapers and the Photo Picker app, folder icons, clock and pins |
 
 Build (needs the .NET 9 SDK): `dotnet build src -c Release -o build2` in `glass-start`, then `restart.ps1`.
