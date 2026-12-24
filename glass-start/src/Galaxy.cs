@@ -38,4 +38,22 @@ partial class Curtain {
         }
         if (t < Hit) { double heart = (70 + 60 * land + 40 * pull) * u; Ball(d, glowBall, cx, cy, heart * 1.5, heart, show * (.8 + .2 * Math.Sin(t * 2.3))); Ball(d, streak, cx, cy, w * (.12 + .3 * land + .12 * pull) * show, (2 + 5 * land) * u, .5 * show + land); }
     }
+    /// The goodbye, the other way round: the galaxy unfolds out of one point, the name sends its wave of light through it, then all the stars drain into the middle and the last one goes out.
+    void GalaxyBye(Painter d, double cx, double cy, double u) {
+        if (t < Shut) return; double size = w * .45, land = Kick(t, NameLand, .2), ca = Math.Cos(-Lean), sa = Math.Sin(-Lean), drain = InC(P(t, Out - .15, Dark)), show = OutQ(P(t, Shut, 1.5));
+        (double x, double y, double e, double left) Place(Star s, double at) {
+            double e = OutQ(P(at, Shut + s.Wait * .25, Shut + 1.1 + s.Wait * .5)), q = InC(P(at, Out - .15 + s.Far * .12, Dark - .1 + s.Far * .12)), far = s.Far * e * (1 - q), a = -s.Turn - at * .42 + (2.4 * (1 - e) - 3.4 * q) / (.4 + s.Far) - .10 * at * (1 - s.Far);
+            double x = Math.Cos(a) * far * size, y = Math.Sin(a) * far * size * Flat + s.Off * size * e * (1 - q); return (cx + x * ca - y * sa, cy + x * sa + y * ca, e, 1 - q);
+        }
+        Ball(d, warmBall, cx, cy, size * .75, size * .42, .7 * show * (1 - drain) + .4 * land);
+        foreach (var c in clouds) { var (x, y, e, left) = Place(c, t); double s = c.Size * u * (.25 + .75 * e) * (.2 + .8 * left); Ball(d, c.B, x, y, s * 1.5, s, .62 * c.Light * e * left * show * (1 + .5 * land)); }
+        for (int i = 0; i < stars.Count; i++) {
+            var s = stars[i]; var (x, y, e, left) = Place(s, t); if (left <= 0) continue; double lit = t < NameLand ? 0 : Math.Exp(-Math.Pow((s.Far - (t - NameLand) * 1.5) / .1, 2)), o = (s.Light * (.75 + .25 * Math.Sin(t * 3 + s.Wait * 40)) + lit) * Math.Min(1, e * 3) * Math.Min(1, left * 4), z = s.Size * u * (1 + .9 * lit);
+            if (i % 3 == 0 && (e < .97 || left < 1)) { var (bx, by, _, _) = Place(s, Math.Max(Shut, t - .05)); d.Line(s.B, o * .45, z * 1.3, new Point(bx, by), new Point(x, y)); }
+            Ball(d, s.B, x, y, z, z, o);
+        }
+        double last = 1 - P(t, Dark - .05, ByeEnd - .05), gulp = Math.Sin(Math.PI * P(t, Out, ByeEnd - .05)), heart = (70 + 60 * land + 50 * gulp) * u * (.3 + .7 * last); if (last <= 0) return;
+        Ball(d, glowBall, cx, cy, heart * 1.5, heart, show * last); Ball(d, streak, cx, cy, w * (.12 + .3 * land + .1 * gulp) * show * last, (2 + 5 * land + 3 * gulp) * u, (.5 * show + land + .4 * gulp) * last);
+        if (t > Out) Ball(d, white, cx, cy, 9 * u * gulp, 9 * u * gulp, last);
+    }
 }

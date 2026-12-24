@@ -23,10 +23,11 @@ partial class Curtain {
         if (t >= Shut) Ball(d, white, tx, ty, small * spark, small * spark, 1);
 
         double show = OutQ(P(t, Shut, 1.6)), off = InC(P(t, Out, Dark)), life = 1 - P(t, Out, Dark);
-        Ball(d, warmBall, cx, cy + h * .02, w * .42, h * .26, .32 * show * life);
+        if (side) GalaxyBye(d, cx, cy, u); else Ball(d, warmBall, cx, cy + h * .02, w * .42, h * .26, .32 * show * life);
         // The dust is thrown out of the dot and slowly sinks.
         double burst = OutQ(P(t, Shut, Shut + 1.8)); foreach (var p in dust) Ball(d, p.B, cx + p.X * burst + Math.Sin(t * .5 + p.Phase) * 26 * u * p.Z, cy + p.Y * burst + (t - Shut) * 16 * u * p.Z, p.Size, p.Size, show * life * p.Z * (.45 + .4 * Math.Sin(t * 2.6 + p.Phase)));
 
+        if (side) return;     // the words are only on the screen where the dot is
         double sw = P(t, NameLand + .1, Out - .1), so = Math.Sin(sw * Math.PI), fx = (sw * 1.3 - .65) * w, room = InOut(P(t, Name + .05, NameLand + .1)), land = Kick(t, NameLand, .2);
         if (t < Dark) foreach (var l in letters) {
             double n = l.Second ? P(t, Name + l.Delay, NameLand + l.Delay * .35) : P(t, Bye + l.Delay * .8, Bye + .55 + l.Delay * .8), e = OutQ(n); if (n <= 0) continue;
