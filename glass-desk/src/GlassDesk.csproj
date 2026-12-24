@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- -p:Only=Dock builds the core with one piece, so every piece can be built while another one is broken. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net9.0-windows10.0.22621.0</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>GlassDesk</AssemblyName>
+    <RootNamespace>GlassDesk</RootNamespace>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <EnableDefaultPageItems>false</EnableDefaultPageItems>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Core\**\*.cs" />
+    <Compile Include="Dock\**\*.cs" Condition="'$(Only)'=='' or '$(Only)'=='Dock'" />
+    <Compile Include="Switcher\**\*.cs" Condition="'$(Only)'=='' or '$(Only)'=='Switcher'" />
+    <Compile Include="Toasts\**\*.cs" Condition="'$(Only)'=='' or '$(Only)'=='Toasts'" />
+    <Compile Include="Quick\**\*.cs" Condition="'$(Only)'=='' or '$(Only)'=='Quick'" />
+  </ItemGroup>
+</Project>

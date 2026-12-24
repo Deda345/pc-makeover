@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Photo Picker</title>
+<link rel="stylesheet" href="style.css?v=2">
+</head>
+<body>
+<img id="backdrop" alt="">
+<main>
+  <section id="desk" aria-label="Your screens"></section>
+
+  <div id="bar">
+    <div class="field"><span id="every">Change photos every</span><div class="seg" id="interval" role="radiogroup" aria-labelledby="every"></div></div>
+    <button class="primary" id="nextBoth"><i>&#xE893;</i>Next on both</button>
+  </div>
+
+  <div id="lower">
+    <section id="library">
+      <div class="row"><h2>Photo type</h2><div class="field"><span id="on">Show on</span><div class="seg" id="target" role="radiogroup" aria-labelledby="on"></div></div></div>
+      <div id="types"></div>
+      <div class="row"><h2 id="listTitle"></h2><div class="field" id="listActions"></div></div>
+      <div id="photos"></div>
+      <details id="removed" hidden><summary></summary><div class="photos"></div></details>
+    </section>
+
+    <section id="boxes" aria-label="Boxes">
+      <label class="switch"><h2>Boxes</h2><input type="checkbox" id="boxOn" role="switch"></label>
+      <div id="boxBody">
+        <label>Left box<input class="name" maxlength="20" spellcheck="false"></label>
+        <label>Middle box<input class="name" maxlength="20" spellcheck="false"></label>
+        <label>Right box<input class="name" maxlength="20" spellcheck="false"></label>
+        <label><span>Blur<output id="blurOut"></output></span><input type="range" id="blur" min="0" max="30"></label>
+        <label><span>Tint<output id="tintOut"></output></span><input type="range" id="tint" min="0" max="100"></label>
+      </div>
+      <div class="buttons"><button id="boxReset">Reset</button><button class="primary" id="boxApply">Apply to desktop</button></div>
+    </section>
+  </div>
+</main>
+<div id="toast" role="status" aria-live="polite"></div>
+<script src="app.js?v=2"></script>
+</body>
+</html>
