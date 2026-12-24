@@ -5,7 +5,7 @@ using System.Windows.Media.Effects;
 using System.Windows.Media.Imaging;
 namespace GlassStart;
 
-/// The whole intro on one screen. Everything depends only on the time, so any moment can be drawn on its own and the sound can be made to match.
+/// The whole intro on one screen. The words are only on the screen where the dot stops, the others show Galaxy.cs meanwhile. Everything depends only on the time, so any moment can be drawn on its own and the sound can be made to match.
 /// 0.2 "Welcome," forms   1.9 the name rises from the bottom and lands at 2.65   2.95 light sweeps across   3.9 pulled into the middle
 /// 4.35 hit: the words are gone   4.75 the dot flies in and arrives at 6.85   7.0 and 7.3 heartbeats   7.6 it opens over all screens. sound.py uses the same times.
 partial class Curtain {
@@ -29,6 +29,7 @@ partial class Curtain {
         this.w = w; this.h = h; var parts = text.Split('|'); var r = new Random(11);
         Line(parts[0], parts.Length > 1 ? h / 15 : h / 9, false, r); if (parts.Length > 1) Line(parts[1], h / 5, true, r);
         for (int i = 0; i < 150; i++) { var warm = r.NextDouble() < .35; var b = warm ? warmDust : iceDust; dust.Add(new Dust((r.NextDouble() - .5) * w * 1.1, (r.NextDouble() - .5) * h * 1.1, .3 + r.NextDouble() * .7, h / 1080 * (.8 + r.NextDouble() * 1.9), r.NextDouble() * 6.28, b)); }
+        side = way.Stop.X < on.L || way.Stop.X >= on.R; if (side) Scatter();     // only the screen where the dot stops says the words
         At(0);
     }
     /// Letters keep the spacing the font was designed with, so words stay together.
@@ -71,7 +72,7 @@ partial class Curtain {
         double shake = 9 * u * (Kick(t, Hit, .13) + .35 * Kick(t, Arrive, .1) + .55 * Kick(t, Open + .25, .2) + .5 * Kick(t, Land, .12)); d.Shift(Math.Sin(t * 97) * shake, Math.Cos(t * 83) * shake);
 
         double pull = InC(P(t, Pull, Hit)), show = OutQ(P(t, .1, 1.6));
-        Ball(d, warmBall, cx, cy + h * .02, w * .42, h * .26, .32 * show * (1 - P(t, Pull, Hit)) * (.9 + .1 * Math.Sin(t * 2.1)));
+        if (side) Galaxy(d, cx, cy, u); else Ball(d, warmBall, cx, cy + h * .02, w * .42, h * .26, .32 * show * (1 - P(t, Pull, Hit)) * (.9 + .1 * Math.Sin(t * 2.1)));
 
         // Dust drifts, is pulled into the middle, then thrown out again.
         double burst = OutQ(P(t, Hit, Hit + 1.5)), fade = 1 - P(t, Hit + .4, Hit + 1.4);
@@ -84,7 +85,7 @@ partial class Curtain {
 
         // "Welcome," comes out of the light, then makes room. The name shoots up from the bottom with a trail and lands.
         double sw = P(t, Sweep, SweepEnd), so = Math.Sin(sw * Math.PI), fx = (sw * 1.3 - .65) * w, room = InOut(P(t, Rise + .1, Land + .1)), land = Kick(t, Land, .2);
-        if (t < Hit) foreach (var l in letters) {
+        if (t < Hit && !side) foreach (var l in letters) {
             double q = l.Second ? P(t, Rise + l.Delay, Land + l.Delay * .35) : P(t, .2 + l.Delay, .85 + l.Delay), e = OutQ(q); if (q <= 0) continue;
             double sweep = l.Second ? Math.Exp(-Math.Pow((l.X - fx) / (w * .07), 2)) : 0, drift = 1 + .03 * P(t, l.Second ? Land : .2, Pull), grow = l.Second ? 1 + .04 * land : 1 + .5 * (1 - e);
             double y = l.Second ? (h * .62) * (1 - e) + h * .035 : -h * .135 * room, x = l.X * drift * (l.Second ? 1 + .12 * (1 - e) : 1 + .15 * (1 - e)), dim = l.Second ? 1 : 1 - .25 * room;
@@ -94,13 +95,16 @@ partial class Curtain {
             Pic(l.Glow, ((1 - e) * q * 2.4 + .34 + .9 * sweep + (l.Second ? .9 * land : 0)) * dim + pull, 1 + .1 * sweep); Pic(l.Sharp, Math.Min(1, q * (l.Second ? 3 : 1.4)) * dim, 1); if (sweep > .05) Pic(l.Glow, sweep * .9, 1);
         }
         // The landing: a floor of light under the word and sparks of dust.
+        if (!side) {
         Ball(d, streak, cx, cy + h * .115, w * (.2 + .28 * OutQ(P(t, Land, Land + .5))), (2 + 6 * land) * u, land + .25 * P(t, Land, Land + .1) * (1 - P(t, Pull, Hit - .1)));
         Ball(d, warmBall, cx, cy + h * .06, w * .5, h * .3, land * .7); Ball(d, glowBall, cx, h * 1.02, w * .45, h * .3, .55 * Math.Sin(Math.PI * P(t, Rise - .1, Land + .1)));
         // Lens flare: a sweep across the title, then a flash on the hit and on the opening.
         Ball(d, streak, cx + fx, cy + h * .035, w * .34, 3.2 * u, so * .8); Ball(d, glowBall, cx + fx, cy + h * .035, 70 * u, 70 * u, so * .45);
+        }
         double flash = Kick(t, Hit, .16), glint = .55 * Kick(t, Arrive, .16) + .3 * beat + 1.1 * Kick(t, Open + .05, .22);
         void Flash(double x, double y, double f) { Ball(d, streak, x, y, w * (.25 + .45 * Math.Min(1, f)), (3 + 9 * f) * u, f); if (open <= .1) Ball(d, glowBall, x, y, (120 + 520 * Math.Min(1.2, f)) * u, (120 + 520 * Math.Min(1.2, f)) * u, f * .8); }
-        Flash(cx, cy, flash); Flash(tx, ty, glint);
+        if (!side) Flash(cx, cy, flash); else { Ball(d, streak, cx, cy, w * .6 * Math.Min(1, flash * 1.4), (3 + 7 * flash) * u, flash); Ball(d, warmBall, cx, cy, (500 + 500 * (1 - flash)) * u, (300 + 300 * (1 - flash)) * u, flash * 1.2); Ball(d, white, cx, cy, 26 * u * flash, 26 * u * flash, flash); }
+        Flash(tx, ty, glint);
 
         // The flight: a white-hot dot with a tail of light and sparks. Each screen draws the part that is over it, so it crosses from one to the other in one piece.
         if (t > Fly && t < Arrive + 1.2) {
@@ -116,7 +120,7 @@ partial class Curtain {
 
         // Shock rings from the hit, the heartbeats and the opening.
         void Ring(double at, double len, double reach, double thick, double o, double x, double y) { double q = P(t, at, at + len); if (q <= 0 || q >= 1) return; double rr = OutQ(q) * reach * w; if (rr < r) return; d.Circle(iceDust, o * (1 - q), thick * u * (1 - q) + .5, x, y, rr); }
-        Ring(Hit, .9, .5, 6, .6, cx, cy); Ring(Arrive, .8, .2, 5, .7, tx, ty); Ring(Beat1, .7, .14, 3, .5, tx, ty); Ring(Beat2, .8, .2, 4, .6, tx, ty); Ring(Open + .3, .9, 1.5, 9, .5, tx, ty);
+        if (!side) Ring(Hit, .9, .5, 6, .6, cx, cy); Ring(Arrive, .8, .2, 5, .7, tx, ty); Ring(Beat1, .7, .14, 3, .5, tx, ty); Ring(Beat2, .8, .2, 4, .6, tx, ty); Ring(Open + .3, .9, 1.5, 9, .5, tx, ty);
 
         // The dot, then the glowing edge around the opening.
         if (dot > 0 && open < .02) { Ball(d, glowBall, tx, ty, dot * 6.5, dot * 6.5, .75); d.Oval(white, 1, tx, ty, dot, dot); }

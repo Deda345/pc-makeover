@@ -82,7 +82,7 @@ static class Program {
 
     /// Draws moments of the welcome animation over a picture: --frames out.png backdrop.jpg
     static int Frames(string[] a) {
-        var app = new Application(); bool bye = a.Contains("--bye"); double[] ts = bye ? [.1, .3, .45, .6, .8, 1.0, 1.3, 1.6, 1.95, 2.15, 2.32, 2.8, 3.55, 3.75, 3.92] : a.Contains("--words") ? [1.2, 2.3, 3.4] : [3.4, 4.4, 4.95, 5.2, 5.45, 5.7, 5.95, 6.2, 6.5, 6.88, 7.35, 7.98, 8.2, 8.4, 8.6]; var g = new System.Windows.Controls.Primitives.UniformGrid { Columns = 3 };
+        var app = new Application(); bool bye = a.Contains("--bye"); double[] ts = bye ? [.1, .3, .45, .6, .8, 1.0, 1.3, 1.6, 1.95, 2.15, 2.32, 2.8, 3.55, 3.75, 3.92] : a.Contains("--words") ? [.5, .9, 1.4, 1.9, 2.4, 2.72, 2.9, 3.3, 3.8, 4.15, 4.28, 4.38, 4.6, 5.0, 5.6] : [3.4, 4.4, 4.95, 5.2, 5.45, 5.7, 5.95, 6.2, 6.5, 6.88, 7.35, 7.98, 8.2, 8.4, 8.6]; var g = new System.Windows.Controls.Primitives.UniformGrid { Columns = 3 };
         var both = new[] { new Native.RECT { L = 0, T = 0, R = 1920, B = 1080 }, new Native.RECT { L = 1920, T = -3, R = 3840, B = 1077 } };
         int sc = Array.IndexOf(a, "--screens"); if (sc > 0) { int x = 0; both = [.. a[sc + 1].Split('+').Select(v => { var p = v.Split('x'); var r = new Native.RECT { L = x, T = 0, R = x + int.Parse(p[0]), B = int.Parse(p[1]) }; x = r.R; return r; })]; }     // --screens 1366x768 or 1080x1920+2560x1440
         int allT = both.Min(m => m.T), allW = both.Max(m => m.R), allH = both.Max(m => m.B) - allT; var way = new Flight(both); var stage = new Stage(); var both2 = both.Select(m => new Curtain(1920, 1920.0 * (m.B - m.T) / (m.R - m.L), bye ? Greeting.Bye : Greeting.Text, way, m)).ToList(); var bg = new BitmapImage(new Uri(a[2]));
