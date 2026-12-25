@@ -45,7 +45,9 @@ partial class Curtain {
     }
 }
 
-/// Plays the goodbye before the PC turns off or restarts, then keeps the screens black until Windows is done.
+enum Away { Lock, Sleep, Hibernate }
+
+/// Plays the goodbye before the PC locks, sleeps, turns off or restarts, then keeps the screens black until Windows is done.
 class Goodbye {
     readonly System.Media.SoundPlayer sound = new(Greeting.Sound("bye")); readonly Func<bool> busy;
     Stage stage; List<Curtain> screens = []; readonly Stopwatch time = new(); DispatcherTimer after; bool played, elsewhere; int L, T, W, H;
@@ -53,7 +55,9 @@ class Goodbye {
     public Goodbye(Func<bool> introBusy) {
         busy = introBusy; try { sound.Load(); } catch (Exception e) { Program.Log(e); }
         SetProcessShutdownParameters(0x3FF, 0);     // Windows asks this program first, while the desktop still looks normal
-        Application.Current.Dispatcher.BeginInvoke(DispatcherPriority.Loaded, Listen); Application.Current.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, () => { try { Prepare(); screens = []; } catch (Exception e) { Program.Log(e); } });     // draws the letters now, there is no time for it later
+        Application.Current.Dispatcher.BeginInvoke(DispatcherPriority.Loaded, Listen);
+        Microsoft.Win32.SystemEvents.SessionSwitch += (_, e) => { if (e.Reason == Microsoft.Win32.SessionSwitchReason.SessionLock) Application.Current?.Dispatcher.BeginInvoke(DispatcherPriority.Background, Locked); };
+        Application.Current.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, () => { try { Prepare(); screens = []; } catch (Exception e) { Program.Log(e); } });     // draws the letters now, there is no time for it later
     }
     /// From the menu: goodbye first, then the real thing. args is what shutdown.exe gets.
     public void Then(string args) {
@@ -61,18 +65,39 @@ class Goodbye {
         void Go() { try { var p = Process.Start(new ProcessStartInfo("shutdown.exe", args) { UseShellExecute = false, CreateNoWindow = true }); p.EnableRaisingEvents = true; p.Exited += (_, _) => { if (p.ExitCode != 0) { Program.Note("shutdown.exe said " + p.ExitCode); Application.Current?.Dispatcher.BeginInvoke(Clear); } }; } catch (Exception e) { Program.Log(e); Clear(); } }
         if (!Library.P.GoodbyeOn) Go(); else Play(Go);
     }
+    // Lock, sleep and hibernate: goodbye, then the real lock. The intro puts its own black screen up when Windows says "locked", so this one goes away then.
+    DispatcherTimer late; volatile bool resting; long restAt; Action skipNow; public Func<bool> LockIt = Native.LockWorkStation; public Action<Away> Down = Real;
+    public bool Resting => resting;
+    public void Rest(Away how) {
+        if (stage != null || resting) return; resting = true; restAt = Environment.TickCount64; Program.Note(how + ", saying goodbye");
+        void Go() {
+            // Whatever goes wrong in the animation, the lock itself always comes.
+            if (!LockIt()) Program.Note("Windows refused to lock, code " + Marshal.GetLastWin32Error());
+            late = new DispatcherTimer { Interval = TimeSpan.FromSeconds(6) }; late.Tick += (_, _) => { Program.Note("No lock came, showing the desktop again"); Rested(); }; late.Start();
+            if (how != Away.Lock) { var t = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1.2) }; t.Tick += (_, _) => { t.Stop(); Task.Run(() => Down(how)); }; t.Start(); }
+        }
+        if (Library.P.GoodbyeOn && !busy() && Welcome.Locked() != true) Play(Go); else Go();
+    }
+    public static void Real(Away how) { if (how == Away.Lock) Native.LockWorkStation(); else if (!Native.SetSuspendState(how == Away.Hibernate, false, false)) Program.Note(how + " was refused by Windows"); }
+    void Rested() { late?.Stop(); late = null; resting = false; Clear(); }
+    /// Windows says the PC is locked now. Runs after the intro has put up its black screen.
+    public void Locked() { if (resting) Rested(); }
+    /// A key during the goodbye does not reach the programs behind it, it only makes the lock come at once. The keys that started it do not count.
+    public bool Key() { if (!resting) return false; if (Environment.TickCount64 - restAt > 900) Application.Current.Dispatcher.BeginInvoke(DispatcherPriority.Send, () => skipNow?.Invoke()); return true; }
+    /// Win+L was held back. If Windows locks all the same there is nothing to do, otherwise this does it.
+    public void AskedToLock() { var t = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(120) }; t.Tick += (_, _) => { t.Stop(); bool l = Welcome.Locked() == true || !Welcome.DesktopShowing(); Program.Note(l ? "Win+L: Windows locked by itself" : "Win+L held back"); if (!l) Rest(Away.Lock); }; t.Start(); }
     void Prepare() {
         var all = Welcome.Monitors(); var way = new Flight(all); L = all.Min(r => r.L); T = all.Min(r => r.T); W = all.Max(r => r.R) - L; H = all.Max(r => r.B) - T;
         screens = [.. all.Select(r => new Curtain(1920, 1920.0 * (r.B - r.T) / (r.R - r.L), Greeting.Bye, way, r))];
     }
     /// A click during the animation skips to the end of it.
     public void Play(Action done) {
-        bool finished = false; void Finish() { if (finished) return; finished = true; played = true; Watch(); done(); }
+        bool finished = false; void Finish() { if (finished) return; finished = true; skipNow = null; if (!resting) { played = true; Watch(); } done(); }
         try {
-            var ready = Stopwatch.StartNew(); Prepare(); var s = stage = new Stage(); bool skip = false; s.Clicked = () => { if (finished) Clear(); else skip = true; };
+            var ready = Stopwatch.StartNew(); Prepare(); var s = stage = new Stage(); bool skip = false; s.Clicked = () => { if (!finished) skip = true; else if (!resting) Clear(); }; skipNow = () => skip = true;
             s.Open(L + Edge, T, W, H); for (double t = .2; t < Curtain.ByeEnd; t += .5) s.Rehearse(p => Draw(p, t)); s.Once(p => Draw(p, 0)); s.Unveil();
             if (Sound && Library.P.WelcomeSound) try { sound.Play(); } catch (Exception e) { Program.Log(e); } int n = 0; time.Restart(); var prep = ready.ElapsedMilliseconds;
-            s.Run(p => { var t = skip ? Curtain.ByeEnd : time.Elapsed.TotalSeconds; n++; Draw(p, Math.Min(t, Curtain.ByeEnd)); return t < Curtain.ByeEnd; }, bad => { Fps = n / time.Elapsed.TotalSeconds; if (bad != null) Program.Log(bad); Program.Note($"Goodbye drew {n} frames, {Fps:0} a second, ready after {prep} ms"); Application.Current?.Dispatcher.BeginInvoke(DispatcherPriority.Send, () => { if (bad != null) Clear(); Finish(); }); });
+            s.Run(p => { var t = skip ? Curtain.ByeEnd : time.Elapsed.TotalSeconds; n++; Draw(p, Math.Min(t, Curtain.ByeEnd)); return t < Curtain.ByeEnd; }, bad => { Fps = n / time.Elapsed.TotalSeconds; if (bad != null) Program.Log(bad); Program.Note($"Goodbye drew {n} frames, {Fps:0} a second, ready after {prep} ms"); Application.Current?.Dispatcher.BeginInvoke(DispatcherPriority.Send, () => { if (bad != null && !resting) Clear(); Finish(); }); });
         } catch (Exception e) { Program.Log(e); Clear(); Finish(); }
     }
     void Draw(Painter p, double t) { foreach (var c in screens) { c.At(t); c.DrawBye(p, L, T); } }

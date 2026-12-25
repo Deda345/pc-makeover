@@ -37,7 +37,7 @@ class Launcher : Window {
         stage.Margin = new Thickness(110, 64, 110, 40); stage.Background = Clear;
         foreach (var h in new[] { GridLength.Auto, GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto }) stage.RowDefinitions.Add(new RowDefinition { Height = h });
         Put(TopRow(), 0); Put(tabs, 1); tabs.Margin = new Thickness(0, 34, 0, 22); Put(page, 2); Put(note, 3);
-        Root.SizeChanged += (_, e) => { double w = e.NewSize.Width, side = w < 1500 ? 44 : 110; stage.Margin = new Thickness(side, e.NewSize.Height < 900 ? 32 : 64, side, e.NewSize.Height < 900 ? 20 : 40); finder.Width = Math.Clamp(w - 2 * side - 2 * 295, 220, 620); };     // smaller screens and laptops with 150% size
+        Root.SizeChanged += (_, e) => { double w = e.NewSize.Width, side = w < 1500 ? 44 : 110; stage.Margin = new Thickness(side, e.NewSize.Height < 900 ? 32 : 64, side, e.NewSize.Height < 900 ? 20 : 40); finder.Width = Math.Clamp(w - 2 * side - 2 * 407, 220, 620); };     // smaller screens and laptops with 150% size
         box.TextChanged += (_, _) => { hint.Visibility = box.Text == "" ? Visibility.Visible : Visibility.Collapsed; note.Text = ""; Draw(); };
         wait.Tick += (_, _) => { wait.Stop(); FindFiles(); };
         tick.Tick += (_, _) => Time(); PreviewKeyDown += Keys; Deactivated += (_, _) => { if (!menuOpen) Shut(); };
@@ -113,14 +113,16 @@ class Launcher : Window {
         var p = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 6, 0, 0) }; Grid.SetColumn(p, 2); g.Children.Add(p);
         p.Children.Add(Round("\uE713", "Settings", () => { Run("explorer.exe", "ms-settings:"); }));
         p.Children.Add(Round("\uE80A", "Normal Windows Start menu", () => Native.SendInput(4, [K(0x11, 0), K(0x1B, 0), K(0x1B, 2), K(0x11, 2)], 40)));
-        p.Children.Add(Round("\uE708", "Sleep", () => Task.Run(() => Native.SetSuspendState(false, false, false))));
+        p.Children.Add(Round("\uE72E", "Lock", () => Rest(Away.Lock))); p.Children.Add(Round("\uE708", "Sleep", () => Rest(Away.Sleep)));
+        if (Native.IsPwrHibernateAllowed()) p.Children.Add(Round("\u2744", "Hibernate", () => Rest(Away.Hibernate)));
         p.Children.Add(Round("\uE777", "Restart", () => Leave("/r /t 0"), true)); p.Children.Add(Round("\uE7E8", "Shut down", () => Leave("/s /t 0"), true));
         return g;
     }
+    void Rest(Away how) { if (Bye != null) Bye.Rest(how); else Goodbye.Real(how); }
     public Goodbye Bye; void Leave(string how) { if (Bye != null) Bye.Then(how); else Run("shutdown.exe", how); }
     static Native.INPUT K(ushort vk, uint f) => new() { Type = 1, Vk = vk, Flags = f };
     static void Run(string f, string a) => Process.Start(new ProcessStartInfo(f, a) { UseShellExecute = false, CreateNoWindow = true });
-    static TextBlock Glyph(string g, double s) => new() { Text = g, FontFamily = Icons, FontSize = s, Foreground = White, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
+    static TextBlock Glyph(string g, double s) => new() { Text = g, FontFamily = g[0] < 0xE000 ? new FontFamily("Segoe UI Symbol") : Icons, FontSize = s, Foreground = White, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
     Button Round(string glyph, string name, Action act, bool twice = false) {
         var b = Plain(Glyph(glyph, 17), 23, Glass); b.Width = b.Height = 46; b.Margin = new Thickness(10, 0, 0, 0); b.ToolTip = name; System.Windows.Automation.AutomationProperties.SetName(b, name);
         b.Click += (_, _) => { if (twice && b.Tag == null) { Calm(); b.Tag = true; b.Background = Red; note.Text = "Click again to " + name.ToLowerInvariant(); return; } Shut(); act(); };

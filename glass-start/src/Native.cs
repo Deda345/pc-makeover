@@ -43,6 +43,8 @@ static class Native {
     [DllImport("gdi32.dll")] public static extern bool StretchBlt(IntPtr d, int x, int y, int w, int h, IntPtr s, int sx, int sy, int sw, int sh, uint rop);
     [DllImport("kernel32.dll")] public static extern uint GetCurrentThreadId();
     [DllImport("shell32.dll")] public static extern int SHQueryUserNotificationState(out int s);
+    [DllImport("user32.dll", SetLastError = true)] public static extern bool LockWorkStation();
+    [DllImport("powrprof.dll")] public static extern bool IsPwrHibernateAllowed();
     [DllImport("powrprof.dll")] public static extern bool SetSuspendState(bool hib, bool force, bool noWake);
     [DllImport("shell32.dll", CharSet = CharSet.Unicode, PreserveSig = false)]
     static extern void SHCreateItemFromParsingName(string path, IntPtr bc, [MarshalAs(UnmanagedType.LPStruct)] Guid iid, [MarshalAs(UnmanagedType.Interface)] out IShellItemImageFactory v);

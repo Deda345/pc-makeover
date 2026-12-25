@@ -26,7 +26,7 @@ static class Program {
         var hello = Library.P.WelcomeOn ? new Welcome(Greeting.Text) : null; if (hello != null && a.Contains("--signin")) hello.SignIn();
         w.Bye = new Goodbye(() => hello?.Busy == true);
         Library.Background(() => { Library.Load(); app.Dispatcher.BeginInvoke(w.Warm); Library.ReadIcons(); });
-        StartButton.Watch(); var key = new WinKey(() => app.Dispatcher.BeginInvoke(DispatcherPriority.Send, () => { if (hello?.Busy != true && !w.Bye.Black) w.Toggle(); }));
+        StartButton.Watch(); var key = new WinKey(() => app.Dispatcher.BeginInvoke(DispatcherPriority.Send, () => { if (hello?.Busy != true && !w.Bye.Black) w.Toggle(); })) { Hold = () => w.Bye.Key(), Lock = () => app.Dispatcher.BeginInvoke(DispatcherPriority.Send, w.Bye.AskedToLock) };
         var t = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) }; t.Tick += (_, _) => key.Pause(!w.IsVisible && Native.FullscreenApp()); t.Start();
         new Thread(() => { while (true) if (WaitHandle.WaitAny([show, quit]) == 0) app.Dispatcher.BeginInvoke(w.Toggle); else { app.Dispatcher.BeginInvoke(app.Shutdown); return; } }) { IsBackground = true }.Start();
         return app.Run();
@@ -55,6 +55,13 @@ static class Program {
             SendMessageW(ears[0], 0x16, 0, 0); Thread.Sleep(500); T("cancelled: desktop back, program still running", On(() => !b.Black));
             s.Restart(); SendMessageW(ears[0], 0x11, 0, 0); T($"works a second time ({s.ElapsedMilliseconds} ms)", s.ElapsedMilliseconds is > 3900 and < 4900 && On(() => b.Black));
             app.Dispatcher.Invoke(b.Clear); app.Dispatcher.Invoke(() => b.Then("/a")); Thread.Sleep(2500); bool mid = On(() => b.Black); Thread.Sleep(3500); T("menu button: goodbye first, desktop back if Windows refuses", mid && On(() => !b.Black));     // /a only cancels a planned shutdown
+            // Lock, sleep and hibernate with a pretend lock.
+            int locks = 0; Away? went = null; b.LockIt = () => { locks++; return true; }; b.Down = h => went = h;
+            s.Restart(); app.Dispatcher.Invoke(() => b.Rest(Away.Lock)); T("a key is kept during the goodbye", b.Key()); while (locks == 0 && s.ElapsedMilliseconds < 7000) Thread.Sleep(5); T($"lock: comes after the goodbye ({s.ElapsedMilliseconds} ms), black until then", s.ElapsedMilliseconds is > 3900 and < 4900 && On(() => b.Black && b.Resting));
+            app.Dispatcher.Invoke(b.Locked); T("locked: our black screen is gone, keys are free", On(() => !b.Black && !b.Resting) && !b.Key());
+            s.Restart(); locks = 0; app.Dispatcher.Invoke(() => b.Rest(Away.Hibernate)); Thread.Sleep(1100); b.Key(); while (locks == 0 && s.ElapsedMilliseconds < 7000) Thread.Sleep(5); T($"a key makes the lock come at once ({s.ElapsedMilliseconds} ms)", s.ElapsedMilliseconds < 1500);
+            app.Dispatcher.Invoke(b.Locked); Thread.Sleep(1600); T("hibernate follows the lock", went == Away.Hibernate);
+            b.LockIt = () => false; app.Dispatcher.Invoke(() => b.Rest(Away.Lock)); Thread.Sleep(1100); b.Key(); Thread.Sleep(6600); T("no lock: the desktop comes back", On(() => !b.Black && !b.Resting));
         } catch (Exception e) { o.Add("FAIL " + e); } File.WriteAllLines(Path.Combine(Library.Data, "bye-result.txt"), o); app.Dispatcher.BeginInvoke(() => { b.Clear(); app.Shutdown(); }); }) { IsBackground = true }.Start();
         return app.Run();
     }

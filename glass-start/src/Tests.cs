@@ -7,6 +7,7 @@ static class Tests {
         T("held key repeats still open once", !t.Feed(Win, true, false, false) && !t.Feed(Win, true, false, false) && t.Feed(Win, false, false, false) && !t.Feed(Win, false, false, false));
         t.Feed(Win, true, false, false); t.Feed(E, true, false, false); t.Feed(E, false, false, false); T("Win+E does not open", !t.Feed(Win, false, false, false));
         t.Feed(Win, true, false, false); t.Feed(Shift, true, false, true); T("Win+Shift does not open", !t.Feed(Win, false, false, true));
+        t.Feed(Win, true, false, false); T("knows that Win is held", t.Down); t.Feed(0x4C, true, false, false); T("Win+L does not open", !t.Feed(Win, false, false, false) && !t.Down);
         T("own keys are ignored", !t.Feed(Win, true, true, false) && !t.Feed(Win, false, true, false));
         T("release without press does nothing", !t.Feed(Win, false, false, false));
         T("opens again afterwards", !t.Feed(Win, true, false, false) && t.Feed(Win, false, false, false));
