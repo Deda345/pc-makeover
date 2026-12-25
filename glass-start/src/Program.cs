@@ -26,7 +26,7 @@ static class Program {
         var hello = Library.P.WelcomeOn ? new Welcome(Greeting.Text) : null; if (hello != null && a.Contains("--signin")) hello.SignIn();
         w.Bye = new Goodbye(() => hello?.Busy == true);
         Library.Background(() => { Library.Load(); app.Dispatcher.BeginInvoke(w.Warm); Library.ReadIcons(); });
-        StartButton.Watch(); var key = new WinKey(() => app.Dispatcher.BeginInvoke(DispatcherPriority.Send, () => { if (hello?.Busy != true && !w.Bye.Black) w.Toggle(); })) { Hold = () => w.Bye.Key(), Lock = () => app.Dispatcher.BeginInvoke(DispatcherPriority.Send, w.Bye.AskedToLock) };
+        StartButton.Watch(); var key = new WinKey(() => app.Dispatcher.BeginInvoke(DispatcherPriority.Send, () => { if (hello?.Busy != true && !w.Bye.Black) w.Toggle(); })) { Hold = () => w.Bye.Key() };
         var t = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) }; t.Tick += (_, _) => key.Pause(!w.IsVisible && Native.FullscreenApp()); t.Start();
         new Thread(() => { while (true) if (WaitHandle.WaitAny([show, quit]) == 0) app.Dispatcher.BeginInvoke(w.Toggle); else { app.Dispatcher.BeginInvoke(app.Shutdown); return; } }) { IsBackground = true }.Start();
         return app.Run();

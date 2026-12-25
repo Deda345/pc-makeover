@@ -4,6 +4,8 @@ namespace GlassStart;
 /// Decides when a press of the Windows key was "just the Windows key". No Windows calls in here, so it can be tested.
 public class WinTap {
     bool down, other; public bool Down => down;
+    /// The lock screen keeps the release of the key to itself, so the key would count as held for ever.
+    public void Forget() { down = false; other = false; }
     public bool Feed(uint vk, bool isDown, bool ours, bool shift) {
         if (ours) return false;
         bool win = vk is 0x5B or 0x5C;
@@ -17,10 +19,11 @@ public class WinTap {
 /// Listens for the Windows key on its own thread. The listener is removed completely while a game is full screen.
 class WinKey {
     readonly Action open; readonly WinTap tap = new(); readonly StartClick click = new(); Native.HookProc proc, mouseProc; IntPtr hook, mouse; uint thread; volatile bool paused;
-    /// Win+L was pressed. / A key was pressed while the goodbye before a lock is playing: true keeps it.
-    public Action Lock; public Func<bool> Hold;
+    /// A key was pressed while the goodbye before a lock is playing: true keeps it.
+    public Func<bool> Hold;
     static readonly IntPtr Mark = 0x47535452;
     public WinKey(Action open) {
+        Microsoft.Win32.SystemEvents.SessionSwitch += (_, _) => tap.Forget();
         this.open = open; var ready = new ManualResetEventSlim();
         new Thread(() => {
             thread = Native.GetCurrentThreadId(); proc = Hook; mouseProc = Mouse; ready.Set(); Install();
@@ -43,7 +46,7 @@ class WinKey {
         if (code == 0) {
             var k = Marshal.PtrToStructure<Native.KBD>(l); bool dn = w == 0x100 || w == 0x104;
             if (dn && k.Extra != Mark && Hold?.Invoke() == true) return 1;
-            if (dn && k.Vk == 0x4C && tap.Down && Lock != null && k.Extra != Mark && (Native.GetAsyncKeyState(0x10) | Native.GetAsyncKeyState(0x11) | Native.GetAsyncKeyState(0x12)) >= 0) { tap.Feed(k.Vk, true, false, false); Lock(); return 1; }
+            if (k.Extra != Mark && k.Vk is not (0x5B or 0x5C) && tap.Down && (Native.GetAsyncKeyState(0x5B) | Native.GetAsyncKeyState(0x5C)) >= 0) tap.Forget();     // what Windows says about the key counts, not what was heard
             if (tap.Feed(k.Vk, dn, k.Extra == Mark, (Native.GetAsyncKeyState(0x10) & 0x8000) != 0)) {
                 // Held back and sent again after an unused key, which stops Windows from opening its own Start menu.
                 var i = new[] { Key(0xE8, 0), Key(0xE8, 2), Key((ushort)k.Vk, 3) };

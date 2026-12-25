@@ -84,8 +84,6 @@ class Goodbye {
     public void Locked() { if (resting) Rested(); }
     /// A key during the goodbye does not reach the programs behind it, it only makes the lock come at once. The keys that started it do not count.
     public bool Key() { if (!resting) return false; if (Environment.TickCount64 - restAt > 900) Application.Current.Dispatcher.BeginInvoke(DispatcherPriority.Send, () => skipNow?.Invoke()); return true; }
-    /// Win+L was held back. If Windows locks all the same there is nothing to do, otherwise this does it.
-    public void AskedToLock() { var t = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(120) }; t.Tick += (_, _) => { t.Stop(); bool l = Welcome.Locked() == true || !Welcome.DesktopShowing(); Program.Note(l ? "Win+L: Windows locked by itself" : "Win+L held back"); if (!l) Rest(Away.Lock); }; t.Start(); }
     void Prepare() {
         var all = Welcome.Monitors(); var way = new Flight(all); L = all.Min(r => r.L); T = all.Min(r => r.T); W = all.Max(r => r.R) - L; H = all.Max(r => r.B) - T;
         screens = [.. all.Select(r => new Curtain(1920, 1920.0 * (r.B - r.T) / (r.R - r.L), Greeting.Bye, way, r))];
