@@ -57,7 +57,7 @@ class Goodbye {
         SetProcessShutdownParameters(0x3FF, 0);     // Windows asks this program first, while the desktop still looks normal
         Application.Current.Dispatcher.BeginInvoke(DispatcherPriority.Loaded, Listen);
         Microsoft.Win32.SystemEvents.SessionSwitch += (_, e) => { if (e.Reason == Microsoft.Win32.SessionSwitchReason.SessionLock) Application.Current?.Dispatcher.BeginInvoke(DispatcherPriority.Background, Locked); };
-        Application.Current.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, () => { try { Prepare(); screens = []; } catch (Exception e) { Program.Log(e); } });     // draws the letters now, there is no time for it later
+        Application.Current.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, () => { try { Prepare(); var l = screens; screens = []; Task.Run(() => Warm(l)); } catch (Exception e) { Program.Log(e); } });     // draws the letters now, there is no time for it later
     }
     /// From the menu: goodbye first, then the real thing. args is what shutdown.exe gets.
     public void Then(string args) {
@@ -84,15 +84,18 @@ class Goodbye {
     public void Locked() { if (resting) Rested(); }
     /// A key during the goodbye does not reach the programs behind it, it only makes the lock come at once. The keys that started it do not count.
     public bool Key() { if (!resting) return false; if (Environment.TickCount64 - restAt > 900) Application.Current.Dispatcher.BeginInvoke(DispatcherPriority.Send, () => skipNow?.Invoke()); return true; }
+    /// The first drawing in a program wakes up the graphics driver, which can take a second. Windows does not wait that long, so it is done early, into memory.
+    static void Warm(List<Curtain> l) { try { using var s = new Stage(); s.Picture(64, 64, p => { foreach (var c in l) { c.At(2.4); c.DrawBye(p, 0, 0); } }); } catch (Exception e) { Program.Log(e); } }
     void Prepare() {
         var all = Welcome.Monitors(); var way = new Flight(all); L = all.Min(r => r.L); T = all.Min(r => r.T); W = all.Max(r => r.R) - L; H = all.Max(r => r.B) - T;
         screens = [.. all.Select(r => new Curtain(1920, 1920.0 * (r.B - r.T) / (r.R - r.L), Greeting.Bye, way, r))];
     }
     /// A click during the animation skips to the end of it.
     public void Play(Action done) {
-        bool finished = false; void Finish() { if (finished) return; finished = true; skipNow = null; if (!resting) { played = true; Watch(); } done(); }
+        bool finished = false; Stage own = null; void Finish() { if (finished) return; finished = true; if (own != null && stage != own) { done(); return; } skipNow = null; if (!resting) {     // cancelled in the meantime: a later goodbye must still be able to play
+            played = true; Watch(); } done(); }
         try {
-            var ready = Stopwatch.StartNew(); Prepare(); var s = stage = new Stage(); bool skip = false; s.Clicked = () => { if (!finished) skip = true; else if (!resting) Clear(); }; skipNow = () => skip = true;
+            var ready = Stopwatch.StartNew(); Prepare(); var s = own = stage = new Stage(); bool skip = false; s.Clicked = () => { if (!finished) skip = true; else if (!resting) Clear(); }; skipNow = () => skip = true;
             s.Open(L + Edge, T, W, H); for (double t = .2; t < Curtain.ByeEnd; t += .5) s.Rehearse(p => Draw(p, t)); s.Once(p => Draw(p, 0)); s.Unveil();
             if (Sound && Library.P.WelcomeSound) try { sound.Play(); } catch (Exception e) { Program.Log(e); } int n = 0; time.Restart(); var prep = ready.ElapsedMilliseconds;
             s.Run(p => { var t = skip ? Curtain.ByeEnd : time.Elapsed.TotalSeconds; n++; Draw(p, Math.Min(t, Curtain.ByeEnd)); return t < Curtain.ByeEnd; }, bad => { Fps = n / time.Elapsed.TotalSeconds; if (bad != null) Program.Log(bad); Program.Note($"Goodbye drew {n} frames, {Fps:0} a second, ready after {prep} ms"); Application.Current?.Dispatcher.BeginInvoke(DispatcherPriority.Send, () => { if (bad != null && !resting) Clear(); Finish(); }); });
