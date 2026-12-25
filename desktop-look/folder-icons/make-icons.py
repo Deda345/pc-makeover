@@ -13,6 +13,12 @@ def tie(d):
     line([(476,424),(424,672),(512,768),(600,672),(548,424)])
     line([(410,256),(300,330),(376,470),(436,418)]); line([(614,256),(724,330),(648,470),(588,418)])
     line([(410,256),(512,300),(614,256)])
+def handheld(d):
+    # an old handheld console: screen, cross, two buttons, speaker lines
+    d.rounded_rectangle((316,216,708,808),64,outline=255,width=36); d.rounded_rectangle((398,298,626,486),26,outline=255,width=32)
+    d.rectangle((388,602,504,632),fill=255); d.rectangle((431,559,461,675),fill=255)
+    d.ellipse((592,554,640,602),fill=255); d.ellipse((536,622,584,670),fill=255)
+    for x in (560,612): d.line((x,752,x+22,716),fill=255,width=16)
 def icon(name,cp,c1,c2):
     box=(56,56,968,968); tile=rr(box,220)
     # dark glass with a colored glow rising from the bottom right
@@ -35,7 +41,7 @@ def icon(name,cp,c1,c2):
 L=[("Work stuff",0xE821,(37,99,235),(56,189,248)),("Roblox Games",0xE943,(220,38,38),(251,146,60)),
 ("Apps",0xF0E2,(13,148,136),(34,211,238)),("Video Editor",0xE8C6,(234,88,12),(250,204,21)),("Videos",0xE768,(225,29,72),(168,85,247)),
 ("Games",0xE7FC,(124,58,237),(59,130,246)),("Docs",0xE8A5,(14,165,233),(99,102,241)),("Media",0xE8B9,(236,72,153),(251,146,60)),("Old Stuff",0xE7B8,(100,116,139),(71,85,105)),
-("Projects",0xEA80,(22,163,74),(163,230,53))]
+("Projects",0xEA80,(22,163,74),(163,230,53)),("All Emulators",handheld,(192,38,211),(34,211,238))]
 # more folders of your own: private.json next to this file, [["Name", 59259 or "tie", [r,g,b], [r,g,b]], ...]
 if os.path.exists(O+"/private.json"): L+=[(n,tie if c=="tie" else c,tuple(a),tuple(b)) for n,c,a,b in json.load(open(O+"/private.json"))]
 s=Image.new("RGB",(1200,775),(92,98,112)); f=ImageFont.truetype("C:/Windows/Fonts/segoeui.ttf",22)
