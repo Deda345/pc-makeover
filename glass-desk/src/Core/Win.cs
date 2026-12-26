@@ -55,8 +55,21 @@ static class Win {
             if (Title(h) == "" || Class(h) is "Progman" or "WorkerW" or "Shell_TrayWnd" or "Shell_SecondaryTrayWnd" or "Windows.UI.Core.CoreWindow") return true; l.Add(h); return true;
         }, 0); return l;
     }
+    [StructLayout(LayoutKind.Sequential)] struct PLACE { public int Size, Flags, Show, MinX, MinY, MaxX, MaxY; public RECT Normal; }
+    [DllImport("user32.dll")] static extern bool GetWindowPlacement(IntPtr h, ref PLACE p); [DllImport("user32.dll")] static extern bool SetWindowPlacement(IntPtr h, ref PLACE p); [DllImport("user32.dll")] static extern IntPtr MonitorFromRect(ref RECT r, int f);
+    static PLACE Placed(IntPtr h) { var p = new PLACE { Size = Marshal.SizeOf<PLACE>() }; GetWindowPlacement(h, ref p); return p; }
+    /// Its place is on no screen at all: open, or once it is no longer minimised. It happens when screens come and go, or when a program remembers the far away spot where Windows keeps minimised windows.
+    public static bool Lost(IntPtr h) { if (!IsIconic(h)) return GetWindowRect(h, out var r) && r.W > 0 && MonitorFromRect(ref r, 0) == 0; var n = Placed(h).Normal; return n.W > 0 && MonitorFromRect(ref n, 0) == 0; }
+    /// Not minimised, and yet at the spot for minimised windows: nobody can see or reach it there.
+    public static bool Parked(IntPtr h) => !IsIconic(h) && (GetWindowLongW(h, -16) & 0x00C00000) == 0x00C00000 && GetWindowRect(h, out var r) && r.L == -32000 && r.T == -32000;
+    /// Where a lost window goes: the middle of the screen, with its own size if that was a real one.
+    public static RECT Middle(RECT was, RECT room) { int w = was.W < 400 || was.H < 300 ? room.W * 3 / 4 : Math.Min(was.W, room.W), h = was.W < 400 || was.H < 300 ? room.H * 4 / 5 : Math.Min(was.H, room.H), x = room.L + (room.W - w) / 2, y = room.T + (room.H - h) / 2; return new() { L = x, T = y, R = x + w, B = y + h }; }
+    public static void Fetch(IntPtr h) {
+        var room = Work(MonitorFromWindow(0, 1)); if (IsIconic(h)) { var p = Placed(h); p.Normal = Middle(p.Normal, room); SetWindowPlacement(h, ref p); return; }
+        if (GetWindowRect(h, out var r)) { var m = Middle(r, room); SetWindowPos(h, 0, m.L, m.T, m.W, m.H, 0x4014); }
+    }
     /// Brings a window to the front, also out of minimised. Call it after a key or click that this program saw, or after Keys.Mask().
-    public static void Focus(IntPtr h) { if (IsIconic(h)) ShowWindowAsync(h, 9); var p = GetLastActivePopup(h); if (p != 0 && IsWindowVisible(p)) h = p; if (!SetForegroundWindow(h)) { Keys.Mask(); SetForegroundWindow(h); } }
+    public static void Focus(IntPtr h) { if (Lost(h)) Fetch(h); if (IsIconic(h)) ShowWindowAsync(h, 9); var p = GetLastActivePopup(h); if (p != 0 && IsWindowVisible(p)) h = p; if (!SetForegroundWindow(h)) { Keys.Mask(); SetForegroundWindow(h); } }
     public static List<IntPtr> Taskbars() { var l = new List<IntPtr>(); foreach (var c in new[] { "Shell_TrayWnd", "Shell_SecondaryTrayWnd" }) for (IntPtr h = 0; (h = FindWindowExW(0, h, c, null)) != 0;) l.Add(h); return l; }
     /// Only hides or shows the bars. No setting of Windows is changed, and the space for them stays reserved.
     public static void ShowTaskbar(bool on) { foreach (var h in Taskbars()) ShowWindowAsync(h, on ? 8 : 0); }

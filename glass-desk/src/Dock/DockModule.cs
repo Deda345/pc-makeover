@@ -87,8 +87,12 @@ sealed partial class DockModule : IModule {
     // ---------- windows and icons, looked up on the worker ----------
     readonly Dictionary<IntPtr, (uint pid, DockWin w, long born, long until)> met = []; long order;
     void Refresh() { if (busy) { again = true; return; } busy = true; var pins = prefs.Pins.ToList(); work.Do(() => { try { Look(pins); } finally { ui.BeginInvoke(() => { busy = false; if (again) { again = false; Poke(); } }); } }); }
+    readonly Dictionary<IntPtr, long> fetched = [];
     void Look(List<DockPin> pins) {
-        looksDone++;         var hs = Win.Windows(); foreach (var h in met.Keys.Except(hs).Where(h => !Win.IsWindow(h)).ToList()) met.Remove(h); long now = Environment.TickCount64;
+        long now0 = Environment.TickCount64;
+        looksDone++;         var hs = Win.Windows();
+        foreach (var h in hs) if (Win.Parked(h) && now0 - fetched.GetValueOrDefault(h, -60000) > 30000) { Thread.Sleep(300); if (!Win.Parked(h)) continue; fetched[h] = now0; Win.Fetch(h); Log.Note("Dock brought a lost window back"); }
+        foreach (var h in met.Keys.Except(hs).Where(h => !Win.IsWindow(h)).ToList()) met.Remove(h); long now = Environment.TickCount64;
         foreach (var h in hs) {
             Win.GetWindowThreadProcessId(h, out uint pid); bool old = met.TryGetValue(h, out var m) && m.pid == pid; if (old && now > m.until) continue;
             var (exe, id) = Win.App(h); met[h] = (pid, new DockWin(h, exe, id ?? "", DockModel.Host(exe) ? DockNative.CommandLine(pid) : ""), old ? m.born : ++order, old ? m.until : now + 5000);
